@@ -45,6 +45,7 @@ jobs:
   # tayyar files (bina sign) 'build' branch mein, taake sign ho sakein
   keep:
     needs: phone-test
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:

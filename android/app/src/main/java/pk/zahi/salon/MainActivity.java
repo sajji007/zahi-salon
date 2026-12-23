@@ -14,6 +14,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.view.View;
 import android.view.WindowInsets;
@@ -71,6 +72,7 @@ public class MainActivity extends Activity {
                 if (picker != null) picker.onReceiveValue(null);
                 picker = cb;
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                if (Build.VERSION.SDK_INT >= 26) i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download/Zahi Salon"));
                 try { startActivityForResult(i, 1); } catch (Exception e) { picker = null; return false; }
                 return true;
             }
