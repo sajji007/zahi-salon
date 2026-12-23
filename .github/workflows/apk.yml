@@ -42,3 +42,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: phone-shots, path: shots }
+  # tayyar files (bina sign) 'build' branch mein, taake sign ho sakein
+  keep:
+    needs: phone-test
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: got }
+      - run: |
+          cd got && git init -q -b build && git add -A
+          git -c user.name=build -c user.email=build@localhost commit -qm "Build $GITHUB_SHA"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" build
