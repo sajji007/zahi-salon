@@ -1,0 +1,9 @@
+plugins { id "com.android.application" }
+android {
+    namespace "pk.zahi.salon"
+    compileSdk 36
+    defaultConfig { applicationId "pk.zahi.salon"; minSdk 24; targetSdk 36; versionCode 1; versionName "1.0.0" }
+    buildTypes { release { minifyEnabled false } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    sourceSets { main { assets.srcDirs = ["../../app"] } }
+}

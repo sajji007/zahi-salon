@@ -1,0 +1,105 @@
+'use strict';
+/* Zahi Salon - data aur hisaab. Yahan screen ka koi kaam nahi. */
+const VERSION = '1.0.0';
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const p2 = n => String(n).padStart(2, '0');
+const ymd = (d = new Date()) => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+const hm = (d = new Date()) => p2(d.getHours()) + ':' + p2(d.getMinutes());
+const dayAdd = (s, n) => { const [y, m, d] = s.split('-').map(Number); return ymd(new Date(y, m - 1, d + n)); };
+const num = v => { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return isFinite(n) && n > 0 ? n : 0; };
+const rs = n => { n = Math.round(n || 0); return (n < 0 ? '-' : '') + String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
+const mins = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const sum = (a, f) => a.reduce((s, x) => s + (f(x) || 0), 0);
+
+const STARTER = {
+  ladies: [['Threading','Skin',300,15],['Facial','Skin',2500,60],['Cleansing','Skin',1000,30],['Bleach','Skin',800,30],['Waxing','Skin',1500,45],['Polish','Skin',1200,30],['Hair cut','Hair',1200,40],['Hair color','Hair',4500,100],['Hair treatment','Hair',3500,90],['Blow dry','Hair',1000,30],['Party makeup','Makeup',6000,90],['Mehndi','Makeup',1500,60],['Manicure','Hath paon',1200,40],['Pedicure','Hath paon',1500,45]],
+  gents: [['Hair cut','Baal',400,30],['Shave','Dari',200,15],['Beard set','Dari',250,20],['Bachon ki cutting','Baal',300,25],['Hair color','Baal',1000,45],['Head massage','Skin',300,15],['Facial','Skin',1500,45],['Cleansing','Skin',600,25],['Hair wash','Baal',150,10],['Dulha package','Dulha',8000,120]]
+};
+const blank = () => ({ v: 1, shop: null, services: [], staff: [], cust: [], bills: [], pays: [], appts: [], bridal: [], packs: [], cpacks: [], items: [], stk: [], exp: [], led: [], att: {}, chairs: {}, seq: 0 });
+
+/* ---- save / load: EXE, APK aur browser teeno ---- */
+const Store = {
+  load() {
+    let s = null;
+    if (window.zahiPC) s = window.zahiPC.load(); else if (window.ZahiApp) s = window.ZahiApp.load(); else s = localStorage.getItem('zs');
+    return s ? Object.assign(blank(), JSON.parse(s)) : blank();
+  },
+  save(db) {
+    const s = JSON.stringify(db);
+    if (window.zahiPC) return window.zahiPC.save(s);
+    if (window.ZahiApp) return window.ZahiApp.save(s);
+    localStorage.setItem('zs', s); return true;
+  }
+};
+const by = (a, id) => a.find(x => x.id === id);
+
+const H = {
+  sub: b => sum(b.lines, l => l.p * l.q),
+  live: db => db.bills.filter(b => !b.void),
+  udhaar(db, cid) { return (by(db.cust, cid)?.open || 0) + sum(db.bills, b => !b.void && b.cid === cid ? b.due : 0) - sum(db.pays, p => p.cid === cid ? p.amt : 0); },
+  /* discount har line par barabar hissa; package sitting par package ki fi-sitting raqam */
+  comm(b, l) {
+    if (!l.sid || !l.pct) return 0;
+    if (l.k === 'sit') return l.base * l.pct / 100;
+    if (l.k !== 'svc') return 0;
+    const s = H.sub(b); return s ? l.p * l.q * (1 - b.disc / s) * l.pct / 100 : 0;
+  },
+  staffMonth(db, sid, ym) {
+    const st = by(db.staff, sid), bills = H.live(db).filter(b => b.d.startsWith(ym));
+    let work = 0, comm = 0;
+    for (const b of bills) { const s = H.sub(b); for (const l of b.lines) if (l.sid === sid) { comm += H.comm(b, l); work += l.k === 'sit' ? l.base : l.k === 'svc' && s ? l.p * l.q * (1 - b.disc / s) : 0; } }
+    const L = k => sum(db.led, x => x.sid === sid && x.k === k && x.ym === ym ? x.amt : 0);
+    const r = { work, comm: Math.round(comm), sal: ym >= st.from.slice(0, 7) ? st.sal : 0, bonus: L('bonus'), adv: L('adv'), cut: L('cut'), pay: L('pay') };
+    r.net = r.sal + r.comm + r.bonus - r.adv - r.cut - r.pay; return r;
+  },
+  range(db, a, z) {
+    const i = x => x.d >= a && x.d <= z, B = H.live(db).filter(i), P = db.pays.filter(i), m = {};
+    const br = db.bridal.flatMap(x => x.adv).filter(i);
+    const add = (k, n) => { if (n) m[k] = (m[k] || 0) + n; };
+    B.forEach(b => add(b.m, b.paid)); br.forEach(x => add(x.m, x.amt));
+    const r = { bills: B, n: B.length, bill: sum(B, b => b.total), bridal: sum(br, x => x.amt), m, due: sum(B, b => b.due), was: sum(P, p => p.amt),
+      exp: sum(db.exp.filter(i), x => x.amt), stk: sum(db.stk.filter(i), x => x.amt), staff: sum(db.led.filter(x => i(x) && (x.k === 'adv' || x.k === 'pay')), x => x.amt) };
+    r.sale = r.bill + r.bridal; r.got = r.sale - r.due + r.was; r.left = r.got - r.exp - r.stk - r.staff; return r;
+  },
+  brTotal: x => sum(x.evs, e => e.p), brPaid: x => sum(x.adv, a => a.amt),
+  low: db => db.items.filter(i => i.q <= i.min),
+
+  /* bill pakka: stock, package aur udhaar ek sath */
+  saveBill(db, d) {
+    if (!d.lines.length) throw 'Pehle koi service chunein';
+    const sub = H.sub(d), disc = Math.min(num(d.disc), sub), total = sub - disc;
+    const paid = d.paid === '' || d.paid == null ? (d.m === 'Udhaar' ? 0 : total) : Math.min(num(d.paid), total);
+    const due = total - paid;
+    let cid = d.cid;
+    const needC = due > 0 || d.lines.some(l => l.k === 'pack' || l.k === 'sit');
+    if (!cid && needC) throw due > 0 ? 'Udhaar ke liye customer chunein' : 'Package ke liye customer chunein';
+    const want = {}, use = {};
+    for (const l of d.lines) {
+      if (l.k === 'item') want[l.ref] = (want[l.ref] || 0) + l.q;
+      if (l.k === 'sit') { const c = by(db.cpacks, l.ref), n = sum(d.lines, x => x.k === 'sit' && x.ref === l.ref ? x.q : 0); if (!c || c.cid !== cid) throw 'Yeh package is customer ka nahi'; if (c.used + n > c.sit) throw 'Package ki itni sitting baqi nahi'; if (c.exp && c.exp < ymd()) throw 'Package ki muddat khatam ho chuki hai'; }
+      if (l.k === 'svc' || l.k === 'sit') for (const u of by(db.services, l.k === 'svc' ? l.ref : l.svc)?.use || []) use[u.iid] = (use[u.iid] || 0) + u.q * l.q;
+    }
+    for (const k in want) { const it = by(db.items, k); if (!it || it.q < want[k]) throw (it ? it.n : 'Cheez') + ' stock mein itni nahi'; }
+    const used = [];
+    for (const src of [want, use]) for (const k in src) { const it = by(db.items, k); if (!it) continue; const q = Math.min(src[k], Math.max(0, it.q)); it.q = +(it.q - q).toFixed(3); used.push({ iid: k, q }); }
+    const b = { id: uid(), no: ++db.seq, d: ymd(), t: hm(), cid: cid || '', cn: cid ? by(db.cust, cid).n : (d.cn || 'Walk-in'), disc, total, paid, due, m: paid > 0 ? (d.m === 'Udhaar' ? 'Cash' : d.m) : 'Udhaar', used,
+      lines: d.lines.map(l => ({ k: l.k, ref: l.ref, svc: l.svc, n: l.n, q: l.q, p: num(l.p), base: l.base || 0, sid: l.sid || '', pct: l.sid ? (by(db.staff, l.sid)?.pct || 0) : 0 })) };
+    for (const l of b.lines) {
+      if (l.k === 'sit') by(db.cpacks, l.ref).used += l.q;
+      if (l.k === 'pack') { const p = by(db.packs, l.ref); for (let i = 0; i < l.q; i++) db.cpacks.push({ id: uid(), cid, n: p.n, svc: p.items[0], sit: p.sit, used: 0, p: l.p * (1 - (sub ? disc / sub : 0)), d: b.d, exp: p.days ? dayAdd(b.d, p.days) : '', bid: b.id }); }
+    }
+    if (d.apid) { const a = by(db.appts, d.apid); if (a) a.st = 'done'; }
+    if (d.chair) delete db.chairs[d.chair];
+    db.bills.push(b); return b;
+  },
+  voidBill(db, id) {
+    const b = by(db.bills, id); if (!b || b.void) return;
+    if (db.cpacks.some(c => c.bid === id && c.used > 0)) throw 'Is bill ka package istemal ho chuka hai, pehle woh bill cancel karein';
+    db.cpacks = db.cpacks.filter(c => c.bid !== id);
+    for (const l of b.lines) if (l.k === 'sit') { const c = by(db.cpacks, l.ref); if (c) c.used = Math.max(0, c.used - l.q); }
+    for (const u of b.used) { const it = by(db.items, u.iid); if (it) it.q = +(it.q + u.q).toFixed(3); }
+    b.void = true;
+  },
+  clash: (db, a) => a.sid && db.appts.find(x => x.id !== a.id && x.st !== 'cancel' && x.sid === a.sid && x.d === a.d && mins(x.t) < mins(a.t) + a.min && mins(a.t) < mins(x.t) + x.min)
+};
+if (typeof module !== 'undefined') module.exports = { H, blank, uid, ymd, dayAdd, num, rs, STARTER };

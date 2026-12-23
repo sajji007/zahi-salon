@@ -1,0 +1,12 @@
+node_modules/
+dist/
+build/outputs/
+android/.gradle/
+android/build/
+android/app/build/
+desktop/app/
+*.jks
+*.keystore
+*.apk
+*.aab
+*.exe
