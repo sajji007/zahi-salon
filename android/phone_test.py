@@ -21,6 +21,9 @@ def find(rx, tries=15):
 def tap(rx): x, y = find(rx); sh(f'input tap {x} {y}'); time.sleep(1.5)
 def start(): sh(f'am start -W -n {P}/.MainActivity'); time.sleep(4)
 print(adb('install', '-r', 'out/app-debug.apk').decode())
+# emulator ke apne launcher ka 'not responding' dialog raaste mein na aaye; hamari app ka crash logcat se pakra jata hai
+sh('settings put global hide_error_dialogs 1'); time.sleep(20)
+if 'responding' in ui(): tap('text="Wait"')
 start(); shot('setup')
 tap('class="android.widget.EditText"'); sh('input text NoorParlor'); time.sleep(1); shot('keyboard')
 sh('input keyevent 111'); time.sleep(1)
@@ -35,4 +38,5 @@ print(sh('ls -R /sdcard/Download'))
 sh(f'pm clear {P}'); start(); tap('text="Demo dekhein"'); find('Demo Beauty'); shot('demo'); sh('input keyevent 4'); time.sleep(1); start(); find('Demo Beauty')
 assert 'Zahi Salon 20' in sh('ls -R /sdcard/Download'), 'rozana backup nahi bana'
 assert 'FATAL' not in sh('logcat -d -s AndroidRuntime:E'), 'crash'
+assert f'ANR in {P}' not in sh('logcat -d -s ActivityManager:E'), 'app atki'
 print('PHONE TEST THEEK')
