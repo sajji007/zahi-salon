@@ -27,9 +27,12 @@ sh('input keyevent 111'); time.sleep(1)
 tap('text="Shuru karein"'); find('Services aur rate'); shot('services')
 sh('input keyevent 4'); time.sleep(1.5); find('Aaj ki sale'); shot('home')
 tap('text="Bill"'); tap('text="Threading'); shot('bill'); tap('text="Bill save karein"'); find('Bill #1'); shot('receipt')
-tap('text="Print"'); time.sleep(5); shot('print')
+tap('text="Print"'); time.sleep(8); shot('print')
 sh(f'am force-stop {P}'); sh('am force-stop com.android.printspooler'); start(); find('Rs 300'); shot('dobara_khola')
+tap('Settings'); tap('Backup banayein'); time.sleep(2); shot('settings')
+tap('Backup wapas'); time.sleep(4); shot('file_chunna'); tap('Zahi Salon backup'); time.sleep(3); tap('text="Haan, wapas'); find('Rs 300'); shot('backup_wapas')
 print(sh('ls -R /sdcard/Download'))
+sh(f'pm clear {P}'); start(); tap('text="Demo dekhein"'); find('Demo Beauty'); shot('demo'); sh('input keyevent 4'); time.sleep(1); start(); find('Demo Beauty')
 assert 'Zahi Salon 20' in sh('ls -R /sdcard/Download'), 'rozana backup nahi bana'
 assert 'FATAL' not in sh('logcat -d -s AndroidRuntime:E'), 'crash'
 print('PHONE TEST THEEK')

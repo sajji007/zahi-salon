@@ -1,6 +1,6 @@
 'use strict';
 /* Zahi Salon - data aur hisaab. Yahan screen ka koi kaam nahi. */
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const p2 = n => String(n).padStart(2, '0');
 const ymd = (d = new Date()) => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());

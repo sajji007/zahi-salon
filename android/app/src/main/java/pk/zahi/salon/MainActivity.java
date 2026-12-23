@@ -38,6 +38,7 @@ import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private WebView web;
+    private WebView printer;
     private ValueCallback<Uri[]> picker;
 
     @Override protected void onCreate(Bundle b) {
@@ -150,8 +151,18 @@ public class MainActivity extends Activity {
                 catch (Exception e) { Toast.makeText(MainActivity.this, "WhatsApp nahi mila", Toast.LENGTH_LONG).show(); }
             });
         }
-        @JavascriptInterface public void print() {
-            runOnUiThread(() -> ((PrintManager) getSystemService(Context.PRINT_SERVICE)).print("Zahi Salon", web.createPrintDocumentAdapter("Zahi Salon"), new PrintAttributes.Builder().build()));
+        // raseed apne alag safhe mein, taake preview aur PDF mein sirf bill aaye
+        @JavascriptInterface public void print(String html) {
+            runOnUiThread(() -> {
+                printer = new WebView(MainActivity.this);
+                printer.getSettings().setAllowFileAccess(true);
+                printer.setWebViewClient(new WebViewClient() {
+                    @Override public void onPageFinished(WebView v, String u) {
+                        ((PrintManager) getSystemService(Context.PRINT_SERVICE)).print("Zahi Salon", v.createPrintDocumentAdapter("Zahi Salon"), new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A6).build());
+                    }
+                });
+                printer.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null);
+            });
         }
     }
 }
