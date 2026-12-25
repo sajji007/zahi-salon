@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, shell, dialog, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, Menu, clipboard, nativeImage } = require('electron');
 const fs = require('fs'), path = require('path');
 if (process.env.ZS_DATA) app.setPath('userData', process.env.ZS_DATA);
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -24,11 +24,12 @@ on('daily', (d, s) => {
   L.slice(0, -30).forEach(f => fs.unlinkSync(path.join(dir, f)));
 });
 on('saveFile', (n, s) => { const p = dialog.showSaveDialogSync(win, { defaultPath: path.join(app.getPath('documents'), path.basename(n)) }); if (!p) return ''; fs.writeFileSync(p, s); return p; });
+on('copyPic', u => { const i = nativeImage.createFromDataURL(u); if (i.isEmpty()) throw new Error('tasveer'); clipboard.writeImage(i); return true; });
 on('open', u => { if (/^https:\/\/wa\.me\//.test(u)) shell.openExternal(u); });
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
-  win = new BrowserWindow({ width: 1280, height: 800, minWidth: 380, minHeight: 600, title: 'Zahi Salon', backgroundColor: '#F5F4F7', webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false } });
+  win = new BrowserWindow({ width: 1280, height: 800, minWidth: 380, minHeight: 600, title: 'Zahi Salon', backgroundColor: '#F4F8F6', webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.loadFile(path.join(__dirname, 'app', 'index.html'));

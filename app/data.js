@@ -1,6 +1,6 @@
 'use strict';
 /* Zahi Salon - data aur hisaab. Yahan screen ka koi kaam nahi. */
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const p2 = n => String(n).padStart(2, '0');
 const ymd = (d = new Date()) => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
@@ -15,7 +15,7 @@ const STARTER = {
   ladies: [['Threading','Skin',300,15],['Facial','Skin',2500,60],['Cleansing','Skin',1000,30],['Bleach','Skin',800,30],['Waxing','Skin',1500,45],['Polish','Skin',1200,30],['Hair cut','Hair',1200,40],['Hair color','Hair',4500,100],['Hair treatment','Hair',3500,90],['Blow dry','Hair',1000,30],['Party makeup','Makeup',6000,90],['Mehndi','Makeup',1500,60],['Manicure','Hath paon',1200,40],['Pedicure','Hath paon',1500,45]],
   gents: [['Hair cut','Baal',400,30],['Shave','Dari',200,15],['Beard set','Dari',250,20],['Bachon ki cutting','Baal',300,25],['Hair color','Baal',1000,45],['Head massage','Skin',300,15],['Facial','Skin',1500,45],['Cleansing','Skin',600,25],['Hair wash','Baal',150,10],['Dulha package','Dulha',8000,120]]
 };
-const blank = () => ({ v: 1, shop: null, services: [], staff: [], cust: [], bills: [], pays: [], appts: [], bridal: [], packs: [], cpacks: [], items: [], stk: [], exp: [], led: [], att: {}, chairs: {}, seq: 0 });
+const blank = () => ({ v: 1, shop: null, services: [], staff: [], cust: [], bills: [], pays: [], appts: [], bridal: [], packs: [], cpacks: [], items: [], stk: [], exp: [], led: [], att: {}, chairs: {}, seq: 0, trash: [], cash: [], galla: null });
 
 /* ---- save / load: EXE, APK aur browser teeno ---- */
 const Store = {
@@ -61,11 +61,53 @@ const H = {
       exp: sum(db.exp.filter(i), x => x.amt), stk: sum(db.stk.filter(i), x => x.amt), staff: sum(db.led.filter(x => i(x) && (x.k === 'adv' || x.k === 'pay')), x => x.amt) };
     r.sale = r.bill + r.bridal; r.got = r.sale - r.due + r.was; r.left = r.got - r.exp - r.stk - r.staff; return r;
   },
+  /* asal munafa: lage hue maal ki khareed, commission aur din ke hisaab se salary nikaal kar */
+  profit(db, a, z) {
+    const r = H.range(db, a, z), t = ymd(), end = z > t ? t : z;
+    const mat = sum(r.bills, b => sum(b.used || [], u => u.q * (u.c ?? by(db.items, u.iid)?.cost ?? 0))), comm = sum(r.bills, b => sum(b.lines, l => H.comm(b, l)));
+    let sal = 0;
+    for (let d = a, i = 0; d <= end && i < 1500; d = dayAdd(d, 1), i++) { const [y, m] = d.split('-').map(Number), n = new Date(y, m, 0).getDate(); sal += sum(db.staff, s => s.sal && d >= s.from && !(s.off && d >= (s.offD || s.from)) ? s.sal / n : 0); }
+    const L = k => sum(db.led.filter(x => x.k === k && x.d >= a && x.d <= z), x => x.amt), bonus = L('bonus') - L('cut');
+    return { sale: r.sale, mat, exp: r.exp, comm, sal, bonus, net: r.sale - mat - r.exp - comm - sal - bonus };
+  },
+  /* galla: sirf naqad. id ke pehle 8 huroof entry ka waqt hain */
+  flow(db) {
+    const l = [], add = (id, d, a, t) => { if (a) l.push({ id, d, a, t }); };
+    H.live(db).forEach(b => b.m === 'Cash' && add(b.id, b.d, b.paid, `Bill #${b.no}, ${b.cn}`));
+    db.pays.forEach(p => p.m === 'Cash' && add(p.id, p.d, p.amt, 'Udhaar mila, ' + (by(db.cust, p.cid)?.n || '')));
+    db.bridal.forEach(x => x.adv.forEach(p => p.m === 'Cash' && add(p.id, p.d, p.amt, 'Booking, ' + x.cn)));
+    db.exp.forEach(e => add(e.id, e.d, -e.amt, 'Kharcha, ' + e.n));
+    db.stk.forEach(e => add(e.id, e.d, -e.amt, 'Maal, ' + (by(db.items, e.iid)?.n || '')));
+    db.led.forEach(e => (e.k === 'adv' || e.k === 'pay') && add(e.id, e.d, -e.amt, 'Staff, ' + (by(db.staff, e.sid)?.n || '')));
+    db.cash.forEach(e => add(e.id, e.d, e.amt, e.n));
+    return db.galla ? l.filter(x => (parseInt(x.id.slice(0, 8), 36) || 0) >= db.galla.at).reverse().sort((a, b) => parseInt(b.id.slice(0, 8), 36) - parseInt(a.id.slice(0, 8), 36)) : [];
+  },
+  hand: db => db.galla ? db.galla.open + sum(H.flow(db), x => x.a) : 0,
+  last: (db, cid) => H.live(db).reduce((m, b) => b.cid === cid && b.d > m ? b.d : m, ''),
+  /* mitayi hui cheez 30 din tak wapas aa sakti hai */
+  bin(db, key, id, name, pid) {
+    const a = key === 'adv' ? by(db.bridal, pid).adv : db[key], i = a.findIndex(x => x.id === id); if (i < 0) return;
+    const [o] = a.splice(i, 1); if (key === 'stk') { const it = by(db.items, o.iid); if (it) it.q = +Math.max(0, it.q - o.q).toFixed(3); }
+    db.trash.push({ id: uid(), at: Date.now(), key, name, o, pid: pid || '' });
+  },
+  unbin(db, id) {
+    const i = db.trash.findIndex(x => x.id === id); if (i < 0) return; const t = db.trash[i], a = t.key === 'adv' ? by(db.bridal, t.pid)?.adv : db[t.key];
+    if (!a) throw 'Yeh wapas nahi aa sakta'; if (t.key === 'stk') { const it = by(db.items, t.o.iid); if (!it) throw 'Pehle cheez wapas layein'; it.q = +(it.q + t.o.q).toFixed(3); }
+    a.push(t.o); db.trash.splice(i, 1);
+  },
+  /* bill badalna: purana cancel, naya usi number, din aur waqt par. Beech mein masla ho to kuch nahi badalta */
+  editBill(db, id, d) {
+    const n = JSON.parse(JSON.stringify(db)), o = by(n.bills, id); H.voidBill(n, id); n.bills = n.bills.filter(b => b.id !== id);
+    const b = H.saveBill(n, { ...d, when: { id, no: o.no, d: o.d, t: o.t } });
+    b.lines.forEach(l => { const w = o.lines.find(x => x.sid === l.sid && l.sid); if (w) l.pct = w.pct; }); b.ed = ymd();
+    n.bills.sort((x, y) => x.no - y.no); return n;
+  },
   brTotal: x => sum(x.evs, e => e.p), brPaid: x => sum(x.adv, a => a.amt),
   low: db => db.items.filter(i => i.q <= i.min),
 
   /* bill pakka: stock, package aur udhaar ek sath */
   saveBill(db, d) {
+    const W = d.when || {}, day = W.d || ymd();
     if (!d.lines.length) throw 'Pehle koi service chunein';
     const sub = H.sub(d), disc = Math.min(num(d.disc), sub), total = sub - disc;
     const paid = d.paid === '' || d.paid == null ? (d.m === 'Udhaar' ? 0 : total) : Math.min(num(d.paid), total);
@@ -76,13 +118,13 @@ const H = {
     const want = {}, use = {};
     for (const l of d.lines) {
       if (l.k === 'item') want[l.ref] = (want[l.ref] || 0) + l.q;
-      if (l.k === 'sit') { const c = by(db.cpacks, l.ref), n = sum(d.lines, x => x.k === 'sit' && x.ref === l.ref ? x.q : 0); if (!c || c.cid !== cid) throw 'Yeh package is customer ka nahi'; if (c.used + n > c.sit) throw 'Package ki itni sitting baqi nahi'; if (c.exp && c.exp < ymd()) throw 'Package ki muddat khatam ho chuki hai'; }
+      if (l.k === 'sit') { const c = by(db.cpacks, l.ref), n = sum(d.lines, x => x.k === 'sit' && x.ref === l.ref ? x.q : 0); if (!c || c.cid !== cid) throw 'Yeh package is customer ka nahi'; if (c.used + n > c.sit) throw 'Package ki itni sitting baqi nahi'; if (c.exp && c.exp < day) throw 'Package ki muddat khatam ho chuki hai'; }
       if (l.k === 'svc' || l.k === 'sit') for (const u of by(db.services, l.k === 'svc' ? l.ref : l.svc)?.use || []) use[u.iid] = (use[u.iid] || 0) + u.q * l.q;
     }
     for (const k in want) { const it = by(db.items, k); if (!it || it.q < want[k]) throw (it ? it.n : 'Cheez') + ' stock mein itni nahi'; }
     const used = [];
-    for (const src of [want, use]) for (const k in src) { const it = by(db.items, k); if (!it) continue; const q = Math.min(src[k], Math.max(0, it.q)); it.q = +(it.q - q).toFixed(3); used.push({ iid: k, q }); }
-    const b = { id: uid(), no: ++db.seq, d: ymd(), t: hm(), cid: cid || '', cn: cid ? by(db.cust, cid).n : (d.cn || 'Walk-in'), disc, total, paid, due, m: paid > 0 ? (d.m === 'Udhaar' ? 'Cash' : d.m) : 'Udhaar', used,
+    for (const src of [want, use]) for (const k in src) { const it = by(db.items, k); if (!it) continue; const q = Math.min(src[k], Math.max(0, it.q)); it.q = +(it.q - q).toFixed(3); used.push({ iid: k, q, c: it.cost }); }
+    const b = { id: W.id || uid(), no: W.no || ++db.seq, d: day, t: W.t || hm(), cid: cid || '', cn: cid ? by(db.cust, cid).n : (d.cn || 'Walk-in'), disc, total, paid, due, m: paid > 0 ? (d.m === 'Udhaar' ? 'Cash' : d.m) : 'Udhaar', used,
       lines: d.lines.map(l => ({ k: l.k, ref: l.ref, svc: l.svc, n: l.n, q: l.q, p: num(l.p), base: l.base || 0, sid: l.sid || '', pct: l.sid ? (by(db.staff, l.sid)?.pct || 0) : 0 })) };
     for (const l of b.lines) {
       if (l.k === 'sit') by(db.cpacks, l.ref).used += l.q;

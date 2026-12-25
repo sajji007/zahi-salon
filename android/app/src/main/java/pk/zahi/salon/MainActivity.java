@@ -1,6 +1,7 @@
 package pk.zahi.salon;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
@@ -16,6 +17,7 @@ import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
+import android.util.Base64;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
@@ -35,9 +37,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import org.json.JSONObject;
 
 public class MainActivity extends Activity {
+    private static final int GREEN = 0xFF0B6B4F;
+    private static final String[] WA = {"com.whatsapp", "com.whatsapp.w4b"};
     private WebView web;
     private WebView printer;
     private ValueCallback<Uri[]> picker;
@@ -47,18 +52,23 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.WHITE);
         web = new WebView(this);
+        View bar = new View(this); // upar ki patti app ke header jaisi hari
+        bar.setBackgroundColor(GREEN);
+        root.addView(bar, new FrameLayout.LayoutParams(-1, 0));
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         if (Build.VERSION.SDK_INT >= 30) {
             root.setOnApplyWindowInsetsListener((v, in) -> {
                 Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-                v.setPadding(i.left, i.top, i.right, i.bottom);
+                bar.getLayoutParams().height = i.top;
+                bar.requestLayout();
+                ((FrameLayout.LayoutParams) web.getLayoutParams()).setMargins(i.left, i.top, i.right, i.bottom);
+                web.requestLayout();
                 return WindowInsets.CONSUMED;
             });
         }
-        int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | (Build.VERSION.SDK_INT >= 26 ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
-        root.setSystemUiVisibility(light);
-        getWindow().setStatusBarColor(Color.WHITE);
+        if (Build.VERSION.SDK_INT >= 26) root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        getWindow().setStatusBarColor(GREEN);
         if (Build.VERSION.SDK_INT >= 26) getWindow().setNavigationBarColor(Color.WHITE);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setAllowFileAccess(true);
@@ -145,6 +155,36 @@ public class MainActivity extends Activity {
                 int n = 0;
                 while (c != null && c.moveToNext()) if (++n > 30) getContentResolver().delete(ContentUris.withAppendedId(dl, c.getLong(0)), null, null);
             } catch (Exception ignored) { }
+        }
+        // receipt ki tasveer seedha us customer ki chat mein; dono WhatsApp hon to phone poochta hai
+        @JavascriptInterface public boolean sharePic(String b64, String phone) {
+            try {
+                File dir = new File(getCacheDir(), "pic");
+                dir.mkdirs();
+                File[] old = dir.listFiles();
+                if (old != null) for (File x : old) if (System.currentTimeMillis() - x.lastModified() > 3600000L) x.delete();
+                String name = "receipt-" + System.currentTimeMillis() + ".png";
+                try (FileOutputStream o = new FileOutputStream(new File(dir, name))) { o.write(Base64.decode(b64, Base64.DEFAULT)); }
+                Uri uri = Uri.parse("content://pk.zahi.salon.pic/" + name);
+                ArrayList<Intent> go = new ArrayList<>();
+                for (String app : WA) {
+                    if (getPackageManager().getLaunchIntentForPackage(app) == null) continue;
+                    Intent i = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).setPackage(app).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    i.setClipData(ClipData.newRawUri("", uri));
+                    if (!phone.isEmpty()) i.putExtra("jid", phone + "@s.whatsapp.net");
+                    go.add(i);
+                }
+                Intent one;
+                if (go.size() == 1) one = go.get(0);
+                else if (go.size() == 2) one = Intent.createChooser(go.get(0), "Kis se bhejein?").putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{go.get(1)});
+                else {
+                    Intent any = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    any.setClipData(ClipData.newRawUri("", uri));
+                    one = Intent.createChooser(any, "Receipt bhejein");
+                }
+                startActivity(one);
+                return true;
+            } catch (Exception e) { return false; }
         }
         @JavascriptInterface public void open(String u) {
             if (!u.startsWith("https://wa.me/")) return;

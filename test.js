@@ -20,3 +20,17 @@ const r=H.range(db,t,t);a.equal(r.sale,2000+12000+25000);a.equal(Object.values(r
 a.equal(H.staffMonth(db,'s',ym).net,20000+400+5*400-5000);
 db.appts=[{id:'1',sid:'s',d:t,t:'12:00',min:60,st:'open'}];a(H.clash(db,{id:'2',sid:'s',d:t,t:'12:30',min:30}));a(!H.clash(db,{id:'2',sid:'s',d:t,t:'13:00',min:30}));
 console.log('hisaab ke tamam test theek');
+// 1.2: munafa, bill badalna, galla, trash
+{const db=blank(),t=ymd(),ym=t.slice(0,7),n=new Date(+t.slice(0,4),+t.slice(5,7),0).getDate(),id=Date.now().toString(36);
+db.staff=[{id:'s',n:'Sana',pct:10,sal:n*100,from:t.slice(0,8)+'01'},{id:'r',n:'R',pct:50,sal:0,from:t}];db.cust=[{id:'c',n:'A',ph:'',open:0}];
+db.items=[{id:'w',n:'Wax',kind:'use',q:100,min:1,cost:3,price:0}];db.services=[{id:'f',n:'Facial',p:1000,min:60,use:[{iid:'w',q:10}]}];
+db.galla={d:t,at:Date.now()-1000,open:500};const l=o=>({k:'svc',ref:'f',n:'Facial',q:1,p:1000,sid:'s',...o});
+const b=H.saveBill(db,{cid:'c',disc:'',paid:'',m:'Cash',lines:[l()]});let p=H.profit(db,t,t);
+a.equal(p.mat,30);a.equal(p.comm,100);a.equal(Math.round(p.sal),100);a.equal(Math.round(p.net),770);a.equal(H.hand(db),1500);
+db.items[0].cost=99;a.equal(H.profit(db,t,t).mat,30);
+db.staff[0].pct=40;let e=H.editBill(db,b.id,{cid:'c',disc:'100',paid:'500',m:'Cash',lines:[l(),l({sid:'r'})]});
+a.equal(e.bills.length,1);const x=e.bills[0];a.deepEqual([x.id,x.no,x.d,x.t,x.total,x.due,e.seq],[b.id,1,b.d,b.t,1900,1400,1]);a.equal(e.items[0].q,80);a.equal(x.lines[0].pct,10);a.equal(x.lines[1].pct,50);a.equal(H.udhaar(e,'c'),1400);a.equal(H.hand(e),1000);
+a.throws(()=>H.editBill(db,b.id,{cid:'',paid:'1',m:'Cash',disc:'',lines:[l()]}));a.equal(db.bills[0].total,1000);a.equal(db.items[0].q,90);
+db.exp.push({id:id+'zzz',n:'Chai',amt:50,d:t});a.equal(H.hand(db),1450);H.bin(db,'exp',id+'zzz','Chai');a.equal(H.hand(db),1500);H.unbin(db,db.trash[0].id);a.equal(db.exp.length,1);a.equal(db.trash.length,0);
+db.stk.push({id:id+'yyy',iid:'w',d:t,q:20,amt:60});db.items[0].q=110;H.bin(db,'stk',id+'yyy','x');a.equal(db.items[0].q,90);H.unbin(db,db.trash[0].id);a.equal(db.items[0].q,110);
+console.log('naye hisaab ke test theek')}
