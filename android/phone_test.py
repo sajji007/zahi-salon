@@ -53,6 +53,7 @@ tap('text="Messages'); tap('Customers ko phone'); time.sleep(4); shot('phone_mei
 print(sh('ls -R /sdcard/Download'))
 sh(f'pm clear {P}'); start(); tap('text="Demo dekhein"'); find('Demo Beauty'); shot('demo'); sh('input keyevent 4'); time.sleep(1); start(); find('Demo Beauty')
 assert 'Zahi Salon 20' in sh('ls -R /sdcard/Download'), 'rozana backup nahi bana'
-assert 'FATAL' not in sh('logcat -d -s AndroidRuntime:E'), 'crash'
+L = sh('logcat -d -s AndroidRuntime:E'); print('CRASHLOG', L[:5000])
+assert f'Process: {P}' not in L, 'hamari app crash hui'
 assert f'ANR in {P}' not in sh('logcat -d -s ActivityManager:E'), 'app atki'
 print('PHONE TEST THEEK')
