@@ -22,7 +22,7 @@ def tap(rx): x, y = find(rx); sh(f'input tap {x} {y}'); time.sleep(1.5)
 def start(): sh(f'am start -W -n {P}/.MainActivity'); time.sleep(4)
 print(adb('install', '-r', 'out/old-1.1.0-debug.apk').decode())
 # emulator ke apne launcher ka 'not responding' dialog raaste mein na aaye; hamari app ka crash logcat se pakra jata hai
-sh('settings put global hide_error_dialogs 1'); time.sleep(20)
+sh('logcat -G 8M'); sh('settings put global hide_error_dialogs 1'); time.sleep(20)
 if 'responding' in ui(): tap('text="Wait"')
 start(); shot('purana_setup')
 tap('class="android.widget.EditText"'); sh('input text NoorParlor'); time.sleep(1); shot('keyboard')

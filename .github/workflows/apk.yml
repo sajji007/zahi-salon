@@ -30,6 +30,8 @@ jobs:
   phone-test:
     needs: build
     runs-on: ubuntu-latest
+    # kabhi kabhar wali ghalti pakarne ke liye teen phone
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -47,7 +49,7 @@ jobs:
           script: python3 android/phone_test.py
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: phone-shots, path: shots }
+        with: { name: "phone-shots${{ matrix.n > 1 && matrix.n || '' }}", path: shots }
   # tayyar files (bina sign) 'build' branch mein, taake sign ho sakein
   keep:
     needs: phone-test
