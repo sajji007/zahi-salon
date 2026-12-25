@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, shell, dialog, Menu, clipboard, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, Menu, clipboard, ClipboardItem } = require('electron');
 const fs = require('fs'), path = require('path');
 if (process.env.ZS_DATA) app.setPath('userData', process.env.ZS_DATA);
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -24,7 +24,14 @@ on('daily', (d, s) => {
   L.slice(0, -30).forEach(f => fs.unlinkSync(path.join(dir, f)));
 });
 on('saveFile', (n, s) => { const p = dialog.showSaveDialogSync(win, { defaultPath: path.join(app.getPath('documents'), path.basename(n)) }); if (!p) return ''; fs.writeFileSync(p, s); return p; });
-on('copyPic', u => { const i = nativeImage.createFromDataURL(u); if (i.isEmpty()) throw new Error('tasveer'); clipboard.writeImage(i); return true; });
+// naye Electron mein clipboard async hai; returnValue baad mein dene se sendSync intezar karta hai
+ipcMain.on('copyPic', async (e, u) => {
+  try {
+    const m = /^data:image\/png;base64,(.+)$/.exec(u); if (!m) throw new Error('tasveer nahi');
+    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([Buffer.from(m[1], 'base64')], { type: 'image/png' }) })]);
+    e.returnValue = { v: true };
+  } catch (er) { e.returnValue = { err: String(er.message || er) }; }
+});
 on('open', u => { if (/^https:\/\/wa\.me\//.test(u)) shell.openExternal(u); });
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(() => {
