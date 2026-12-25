@@ -48,7 +48,7 @@ rid = re.findall(r'_id=(\d+)', sh('content query --uri content://com.android.con
 sh(C + f'data --bind raw_contact_id:i:{rid} --bind mimetype:s:vnd.android.cursor.item/name --bind data1:s:Bushra')
 sh(C + f'data --bind raw_contact_id:i:{rid} --bind mimetype:s:vnd.android.cursor.item/phone_v2 --bind data1:s:+923017654321 --bind data2:i:2')
 tap('text="Customer"'); tap('text="Naya"'); tap('Phone ke contacts'); time.sleep(3); shot('contact_chunna'); tap('text="Bushra"'); time.sleep(2); find('03017654321'); shot('contact_aaya')
-sh('input keyevent 111'); tap('text="Save karein"'); find('text="Bushra'); sh('input keyevent 4'); time.sleep(1)
+tap('text="Save karein"'); find('text="Bushra'); sh('input keyevent 4'); time.sleep(1)
 tap('text="Messages'); tap('Customers ko phone'); time.sleep(4); shot('phone_mein_save'); sh('input keyevent 4'); time.sleep(1); start()
 print(sh('ls -R /sdcard/Download'))
 sh(f'pm clear {P}'); start(); tap('text="Demo dekhein"'); find('Demo Beauty'); shot('demo'); sh('input keyevent 4'); time.sleep(1); start(); find('Demo Beauty')
