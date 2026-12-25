@@ -15,6 +15,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
+import android.provider.ContactsContract;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.util.Base64;
@@ -92,6 +93,11 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onActivityResult(int q, int r, Intent d) {
+        if (q == 2 && r == RESULT_OK && d != null && d.getData() != null) {
+            try (Cursor c = getContentResolver().query(d.getData(), new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER}, null, null, null)) {
+                if (c != null && c.moveToFirst()) web.evaluateJavascript("zContact(" + JSONObject.quote(String.valueOf(c.getString(0))) + "," + JSONObject.quote(String.valueOf(c.getString(1))) + ")", null);
+            } catch (Exception e) { Toast.makeText(this, "Contact nahi mila", Toast.LENGTH_LONG).show(); }
+        }
         if (q == 1 && picker != null) { picker.onReceiveValue(r == RESULT_OK && d != null && d.getData() != null ? new Uri[]{d.getData()} : null); picker = null; }
     }
     @Override public void onBackPressed() { back(); }
@@ -157,7 +163,8 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) { }
         }
         // receipt ki tasveer seedha us customer ki chat mein; dono WhatsApp hon to phone poochta hai
-        @JavascriptInterface public boolean sharePic(String b64, String phone) {
+        @JavascriptInterface public boolean sharePic(String b64, String phone) { return sharePicText(b64, phone, ""); }
+        @JavascriptInterface public boolean sharePicText(String b64, String phone, String text) {
             try {
                 File dir = new File(getCacheDir(), "pic");
                 dir.mkdirs();
@@ -171,6 +178,7 @@ public class MainActivity extends Activity {
                     if (getPackageManager().getLaunchIntentForPackage(app) == null) continue;
                     Intent i = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).setPackage(app).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     i.setClipData(ClipData.newRawUri("", uri));
+                    if (!text.isEmpty()) i.putExtra(Intent.EXTRA_TEXT, text);
                     if (!phone.isEmpty()) i.putExtra("jid", phone + "@s.whatsapp.net");
                     go.add(i);
                 }
@@ -183,6 +191,30 @@ public class MainActivity extends Activity {
                     one = Intent.createChooser(any, "Receipt bhejein");
                 }
                 startActivity(one);
+                return true;
+            } catch (Exception e) { return false; }
+        }
+        // SMS app mein message likha hua khulta hai; bhejna user khud karta hai
+        @JavascriptInterface public void sms(String phone, String text) {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:+" + phone)).putExtra("sms_body", text)); }
+                catch (Exception e) { Toast.makeText(MainActivity.this, "SMS app nahi mili", Toast.LENGTH_LONG).show(); }
+            });
+        }
+        // sirf wohi contact milta hai jo user khud chunta hai, poori list ki ijazat nahi chahiye
+        @JavascriptInterface public void pickContact() {
+            runOnUiThread(() -> {
+                try { startActivityForResult(new Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI), 2); }
+                catch (Exception e) { Toast.makeText(MainActivity.this, "Contacts app nahi mili", Toast.LENGTH_LONG).show(); }
+            });
+        }
+        @JavascriptInterface public boolean openVcf(String vcf) {
+            try {
+                File dir = new File(getCacheDir(), "pic");
+                dir.mkdirs();
+                String name = "contacts-" + System.currentTimeMillis() + ".vcf";
+                try (FileOutputStream o = new FileOutputStream(new File(dir, name))) { o.write(vcf.getBytes(StandardCharsets.UTF_8)); }
+                startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://pk.zahi.salon.pic/" + name), "text/x-vcard").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
                 return true;
             } catch (Exception e) { return false; }
         }

@@ -14,11 +14,11 @@ import java.io.FileNotFoundException;
 public class PicProvider extends ContentProvider {
     private File file(Uri u) throws FileNotFoundException {
         String n = u.getLastPathSegment();
-        if (n == null || !n.matches("receipt-\\d+\\.png")) throw new FileNotFoundException();
+        if (n == null || !n.matches("receipt-\\d+\\.png|contacts-\\d+\\.vcf")) throw new FileNotFoundException();
         return new File(new File(getContext().getCacheDir(), "pic"), n);
     }
     @Override public boolean onCreate() { return true; }
-    @Override public String getType(Uri u) { return "image/png"; }
+    @Override public String getType(Uri u) { return String.valueOf(u.getLastPathSegment()).endsWith(".vcf") ? "text/x-vcard" : "image/png"; }
     @Override public ParcelFileDescriptor openFile(Uri u, String mode) throws FileNotFoundException { return ParcelFileDescriptor.open(file(u), ParcelFileDescriptor.MODE_READ_ONLY); }
     @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) {
         if (p == null) p = new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};

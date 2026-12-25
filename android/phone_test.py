@@ -30,9 +30,10 @@ sh('input keyevent 111'); time.sleep(1)
 tap('text="Shuru karein"'); find('Services aur rate'); shot('services')
 sh('input keyevent 4'); time.sleep(1.5); find('Aaj ki sale'); shot('home')
 tap('text="Bill"'); tap('text="Threading'); shot('bill'); tap('text="Bill save karein"'); find('Bill #1'); shot('receipt')
-# ab naya version purane ke upar
+# 1.1 ke upar 1.2, phir naya version
+print(adb('install', '-r', 'out/old-1.2.0-debug.apk').decode()); start(); find('Rs 300')
 print(adb('install', '-r', 'out/app-debug.apk').decode())
-assert 'versionName=1.2.0' in sh(f'dumpsys package {P}'), 'update nahi laga'
+assert 'versionName=1.3.0' in sh(f'dumpsys package {P}'), 'update nahi laga'
 start(); find('Rs 300'); shot('update_ke_baad')
 tap("Naya bill"); tap("text=\"Facial"); shot('naya_bill'); tap('text="Save karein"'); find('Bill #2'); time.sleep(3); shot('receipt')
 tap('Receipt WhatsApp'); time.sleep(4); shot('bhejna'); sh('input keyevent 4'); time.sleep(1.5)
@@ -40,6 +41,15 @@ tap('text="Print"'); time.sleep(8); shot('print')
 sh(f'am force-stop {P}'); sh('am force-stop com.android.printspooler'); start(); find('Rs 2,800'); shot('dobara_khola')
 tap('Settings'); tap('Backup banayein'); time.sleep(2); shot('settings')
 tap('Backup wapas'); time.sleep(4); tap('text="Zahi Salon backup'); time.sleep(3); tap('text="Haan, wapas'); find('Rs 2,800'); shot('backup_wapas')
+tap('text="Messages'); find('Contact list'); shot('messages'); sh('input keyevent 4'); time.sleep(1)
+C = 'content insert --uri content://com.android.contacts/'
+sh(C + 'raw_contacts --bind account_type:n: --bind account_name:n:')
+rid = re.findall(r'_id=(\d+)', sh('content query --uri content://com.android.contacts/raw_contacts --projection _id'))[-1]
+sh(C + f'data --bind raw_contact_id:i:{rid} --bind mimetype:s:vnd.android.cursor.item/name --bind data1:s:Bushra')
+sh(C + f'data --bind raw_contact_id:i:{rid} --bind mimetype:s:vnd.android.cursor.item/phone_v2 --bind data1:s:+923017654321 --bind data2:i:2')
+tap('text="Customer"'); tap('text="Naya"'); tap('Phone ke contacts'); time.sleep(3); shot('contact_chunna'); tap('text="Bushra"'); time.sleep(2); find('03017654321'); shot('contact_aaya')
+sh('input keyevent 111'); tap('text="Save karein"'); find('text="Bushra'); sh('input keyevent 4'); time.sleep(1)
+tap('text="Messages'); tap('Customers ko phone'); time.sleep(4); shot('phone_mein_save'); sh('input keyevent 4'); time.sleep(1); start()
 print(sh('ls -R /sdcard/Download'))
 sh(f'pm clear {P}'); start(); tap('text="Demo dekhein"'); find('Demo Beauty'); shot('demo'); sh('input keyevent 4'); time.sleep(1); start(); find('Demo Beauty')
 assert 'Zahi Salon 20' in sh('ls -R /sdcard/Download'), 'rozana backup nahi bana'

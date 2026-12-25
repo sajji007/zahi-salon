@@ -34,3 +34,17 @@ a.throws(()=>H.editBill(db,b.id,{cid:'',paid:'1',m:'Cash',disc:'',lines:[l()]}))
 db.exp.push({id:id+'zzz',n:'Chai',amt:50,d:t});a.equal(H.hand(db),1450);H.bin(db,'exp',id+'zzz','Chai');a.equal(H.hand(db),1500);H.unbin(db,db.trash[0].id);a.equal(db.exp.length,1);a.equal(db.trash.length,0);
 db.stk.push({id:id+'yyy',iid:'w',d:t,q:20,amt:60});db.items[0].q=110;H.bin(db,'stk',id+'yyy','x');a.equal(db.items[0].q,90);H.unbin(db,db.trash[0].id);a.equal(db.items[0].q,110);
 console.log('naye hisaab ke test theek')}
+// 1.3: stamp card, jurmana, ghar par service
+{const db=blank(),t=ymd();db.staff=[{id:'s',n:'S',pct:10,sal:0,from:t}];db.cust=[{id:'c',n:'A',ph:'',open:0}];db.services=[{id:'f',n:'F',p:1000,min:60,use:[]},{id:'g',n:'G',p:300,min:10,use:[]}];
+db.cfg={loy:{on:true,n:2,min:500,t:'svc',svc:'f',v:0}};const l=o=>({k:'svc',ref:'f',n:'F',q:1,p:1000,sid:'s',...o}),B=(o={})=>H.saveBill(db,{cid:'c',disc:'',paid:'',m:'Cash',lines:[l()],...o});
+const x=B();B();a.equal(H.stamps(db,'c'),1);db.bills[1].d=dayAdd(t,-1);db.bills[1].st=1;a.equal(H.stamps(db,'c'),2);
+a.throws(()=>B({rew:true,lines:[l({ref:'g',p:300})]}));let r=B({rew:true,lines:[l(),l({ref:'g',p:300})]});a.deepEqual([r.total,r.rd,r.rew,r.st],[300,1000,2,undefined]);a.equal(H.stamps(db,'c'),0);a.throws(()=>B({rew:true}));
+let e=H.editBill(db,r.id,{cid:'c',disc:'100',paid:'',m:'Cash',rew:true,lines:[l(),l({ref:'g',p:300})]});a.deepEqual([by1(e,r.id).total,H.stamps(e,'c')],[200,0]);function by1(d,i){return d.bills.find(b=>b.id===i);}
+H.voidBill(db,r.id);a.equal(H.stamps(db,'c'),2);H.voidBill(db,x.id);a.equal(H.stamps(db,'c'),1);
+const h=B({cid:'',lines:[l(),{k:'home',ref:'home',n:'Ghar',q:1,p:500,sid:''}]});a.equal(h.total,1500);a.equal(h.lines.reduce((s,q)=>s+H.comm(h,q),0),100);
+const at=(hr,rule)=>H.apptFine({d:'2027-01-10',t:'12:00',p:4000,rule},new Date(2027,0,10,12-hr).getTime());
+a.equal(at(24,{h:24,t:'rs',f:500}).amt,0);a.equal(at(23,{h:24,t:'rs',f:500}).amt,500);a.equal(at(1,{h:24,t:'pc',f:25}).amt,1000);a.equal(at(-5,{h:24,t:'rs',f:500}).amt,500);a.equal(at(1).amt,0);
+const bx={evs:[{d:'2027-01-12',p:35000},{d:'2027-01-10',p:15000}],rule:{d:7,f:20}};a.equal(H.bridalFine(bx,'2027-01-03').amt,0);a.equal(H.bridalFine(bx,'2027-01-04').amt,10000);
+const q=H.range(db,t,t),u=H.udhaar(db,'c');db.galla={d:t,at:0,open:0};const hd=H.hand(db);db.fines.push({id:Date.now().toString(36)+'a',cid:'c',cn:'A',d:t,amt:500,m:'Udhaar'},{id:Date.now().toString(36)+'b',cid:'c',cn:'A',d:t,amt:300,m:'Cash'});
+const w=H.range(db,t,t);a.equal(w.sale-q.sale,800);a.equal(w.due-q.due,500);a.equal(w.left-q.left,300);a.equal(H.udhaar(db,'c')-u,500);a.equal(H.hand(db)-hd,300);a.equal(Object.values(w.m).reduce((i,j)=>i+j,0)+w.due,w.sale);
+console.log('1.3 ke test theek')}

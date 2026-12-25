@@ -53,7 +53,7 @@ input::placeholder{color:#66717F;font-weight:400}
 .gr{display:flex;align-items:flex-end;gap:5px;height:130px}.gr div{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:12px;color:var(--mu);white-space:nowrap}.gr i{display:block;background:var(--b);border-radius:5px 5px 0 0;min-height:2px}.gr .now i{background:var(--o)}
 .cal{position:relative;margin-left:46px;display:flex;min-width:fit-content}.cal .k{position:relative;flex:1 0 108px}.cal .hr{position:absolute;left:-46px;right:0;border-top:1px solid var(--ln);font-size:12.5px;color:var(--mu);padding-top:2px}
 .cal .ev{position:absolute;left:3px;right:3px;border:0;background:var(--y);border-radius:10px;padding:5px 8px;font-size:14px;text-align:left;overflow:hidden;line-height:1.25}.cal .ev.dn{background:var(--p);color:#fff}
-.pic{width:100%;max-width:400px;margin:auto;border-radius:16px;display:block;background:var(--p);min-height:200px}
+.pic{color:transparent;width:100%;max-width:400px;margin:auto;border-radius:16px;display:block;background:var(--p);min-height:200px}
 #sheet{position:fixed;inset:0;background:rgba(20,33,61,.55);display:none;align-items:flex-end;justify-content:center;z-index:5}#sheet.on{display:flex}
 .sh{background:#fff;width:100%;max-width:560px;max-height:92%;border-radius:22px 22px 0 0;display:flex;flex-direction:column;overflow:hidden}
 .sh .hd{background:#fff;color:var(--ink);padding-top:12px}.sh .bd{gap:12px;padding:4px 16px 16px}.sh .c,.sh .ls{background:var(--bg)}.sh .c.am{background:var(--y)}.sh .ft{border-top:1px solid var(--ln)}
