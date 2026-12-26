@@ -17,12 +17,13 @@ jobs:
       - run: cd android && gradle assembleDebug assembleRelease bundleRelease --no-daemon
       # purana version 1.1.0 bhi, taake update ka test ho: data wahi rahe
       - run: |
-          for v in old:a18854b old12:a96266c; do git worktree add ../${v%%:*} ${v#*:} && (cd ../${v%%:*}/android && gradle assembleDebug --no-daemon); done
+          for v in old:a18854b old12:a96266c old13:45b74af; do git worktree add ../${v%%:*} ${v#*:} && (cd ../${v%%:*}/android && gradle assembleDebug --no-daemon); done
       - name: Collect
         run: |
           mkdir out
           cp ../old/android/app/build/outputs/apk/debug/app-debug.apk out/old-1.1.0-debug.apk
           cp ../old12/android/app/build/outputs/apk/debug/app-debug.apk out/old-1.2.0-debug.apk
+          cp ../old13/android/app/build/outputs/apk/debug/app-debug.apk out/old-1.3.0-debug.apk
           cp android/app/build/outputs/apk/debug/*.apk android/app/build/outputs/apk/release/*.apk android/app/build/outputs/bundle/release/*.aab out/
           cp "$(ls -d $ANDROID_HOME/build-tools/36* | tail -1)/lib/apksigner.jar" out/
       - uses: actions/upload-artifact@v4

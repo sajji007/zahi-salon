@@ -30,10 +30,10 @@ sh('input keyevent 111'); time.sleep(1)
 tap('text="Shuru karein"'); find('Services aur rate'); shot('services')
 sh('input keyevent 4'); time.sleep(1.5); find('Aaj ki sale'); shot('home')
 tap('text="Bill"'); tap('text="Threading'); shot('bill'); tap('text="Bill save karein"'); find('Bill #1'); shot('receipt')
-# 1.1 ke upar 1.2, phir naya version
-print(adb('install', '-r', 'out/old-1.2.0-debug.apk').decode()); start(); find('Rs 300')
+# 1.1 ke upar 1.2, 1.3, phir naya version
+for v in ('1.2.0', '1.3.0'): print(adb('install', '-r', f'out/old-{v}-debug.apk').decode()); start(); find('Rs 300')
 print(adb('install', '-r', 'out/app-debug.apk').decode())
-assert 'versionName=1.3.0' in sh(f'dumpsys package {P}'), 'update nahi laga'
+assert 'versionName=1.4.0' in sh(f'dumpsys package {P}'), 'update nahi laga'
 start(); find('Rs 300'); shot('update_ke_baad')
 tap("Naya bill"); tap("text=\"Facial"); shot('naya_bill'); tap('text="Save karein"'); find('Bill #2'); time.sleep(3); shot('receipt')
 tap('Receipt WhatsApp'); time.sleep(4); shot('bhejna'); sh('input keyevent 4'); time.sleep(1.5)
@@ -51,7 +51,7 @@ tap('text="Customer"'); tap('text="Naya"'); tap('Phone ke contacts'); time.sleep
 tap('text="Save karein"'); find('text="Bushra'); sh('input keyevent 4'); time.sleep(1)
 tap('text="Messages'); tap('Customers ko phone'); time.sleep(4); shot('phone_mein_save'); sh('input keyevent 4'); time.sleep(1); start()
 print(sh('ls -R /sdcard/Download'))
-sh(f'pm clear {P}'); start(); tap('text="Demo dekhein"'); find('Demo Beauty'); shot('demo'); sh('input keyevent 4'); time.sleep(1); start(); find('Demo Beauty')
+sh(f'pm clear {P}'); start(); tap('text="Demo dekhein"'); find('Demo Beauty'); shot('demo'); tap('text="Baari"'); tap('Ghar par booking'); find('Kaun jayega'); shot('ghar_booking'); sh('input keyevent 4'); time.sleep(1); sh('input keyevent 4'); time.sleep(1); start(); find('Demo Beauty')
 assert 'Zahi Salon 20' in sh('ls -R /sdcard/Download'), 'rozana backup nahi bana'
 L = sh('logcat -d -s AndroidRuntime:E'); print('CRASHLOG', L[:5000])
 assert f'Process: {P}' not in L, 'hamari app crash hui'

@@ -1,6 +1,6 @@
 'use strict';
 /* Zahi Salon - stamp card, messages, offers, feedback, contact, ghar par service, cancel jurmana */
-const CF0 = { loy: { on: false, n: 10, min: 500, t: 'rs', v: 500, svc: '' }, rule: { on: false, h: 24, t: 'rs', f: 500, bd: 7, bf: 20 }, home: { on: false, fee: 500 }, tpl: {} };
+const CF0 = { loy: { on: false, n: 10, min: 500, t: 'rs', v: 500, svc: '' }, rule: { on: false, h: 24, t: 'rs', f: 500, bd: 7, bf: 20 }, home: { on: false, fee: 500, min: 0, minP: 0, free: 0, bfee: 0, areas: [] }, tpl: {} };
 function CF(k) { return { ...CF0[k], ...(db.cfg[k] || {}) }; }
 const TPL = {
   week: ['Hafta-war reminder', 'Assalam o Alaikum {naam},\n{parlor} aap ka intezar kar raha hai. Is hafte ki booking ke liye isi number par jawab dein.\n{stamp}'],
@@ -31,7 +31,47 @@ function loyBill(c) {
   if (h < y.n) return `<div class="c f"><span>Stamp card</span><b>${h}/${y.n}</b></div>`;
   return `<button class="c am f" data-a="rew" aria-pressed="${dr.rew}"><span><b>Stamp card poora: ${esc(rewTxt())}</b><br><span class="s">${dr.rew ? 'Inaam lag gaya. Hatane ke liye tap karein' : 'Inaam lagane ke liye tap karein'}</span></span>${ic(dr.rew ? 'x' : 'star')}</button>`;
 }
-function homeBill() { const y = CF('home'); if (!y.on || dr.lines.some(l => l.k === 'home')) return ''; return B(`Ghar par service +${rs(y.fee)}`, 'homeL', '', 'sm'); }
+function homeBill() { const y = CF('home'); if (!y.on || dr.lines.some(l => l.k === 'home')) return ''; const q = billQ(); return B(`Ghar par service +${rs(q.fee)}`, 'homeL', '', 'sm') + (q.ok ? '' : `<p class="s">Ghar par service ke liye ${homeMin(y)} hona chahiye.</p>`); }
+const billQ = () => { const L = dr.lines.filter(l => l.k === 'svc'); return H.homeQuote(CF('home'), sum(L, l => num(l.p) * l.q), Math.max(0, ...L.map(l => l.q)), ''); };
+const homeMin = c => [c.min > 0 && `kam az kam Rs ${rs(c.min)} ka kaam`, c.minP > 0 && `kam az kam ${c.minP} afrad`].filter(Boolean).join(' ya ');
+/* customer ko dikhane ke liye ghar par service ki shartein */
+function homeRate() {
+  const c = CF('home'); if (!c.on) return [];
+  return [{ h: 'Ghar par service' }, { t: 'Ghar aane ke charges', s: homeMin(c) ? 'Shart: ' + homeMin(c) : '', a: rs(c.fee) }, ...c.areas.map(x => ({ t: x.n, a: rs(x.fee) })), ...(c.bfee ? [{ t: 'Dulhan ke ghar', s: 'fi function', a: rs(c.bfee) }] : []), ...(c.free ? [{ t: `Rs ${rs(c.free)} ya zyada ka kaam`, s: 'ghar aane ke charges', a: 'Muft' }] : [])];
+}
+const dur = m => [m >= 60 && Math.floor(m / 60) + (m < 120 ? ' ghanta' : ' ghante'), m % 60 && m % 60 + ' min'].filter(Boolean).join(' ') || '0 min';
+const apAdv = a => sum(db.pays, p => p.apid === a.id ? p.amt : 0);
+const apQ = a => a.q || Object.fromEntries(a.svc.map(s => [s, 1]));
+const apWork = a => Object.entries(apQ(a)).map(([s, n]) => svN(s) + (n > 1 ? ' x' + n : '')).join(', ');
+function apLines(a) {
+  if (!a.home) return a.svc.forEach(s => addSvc(dr, s, a.sid));
+  for (const [s, n] of Object.entries(apQ(a))) { const k = dr.lines.length; addSvc(dr, s, a.sid); if (dr.lines[k]) { dr.lines[k].q = n; if (a.r?.[s] != null) dr.lines[k].p = a.r[s]; } }
+  if (a.hf) dr.lines.push(homeLine(a.hf));
+}
+const apPic = a => { const c = CF('home'), adv = apAdv(a); return PIC({ ...shopPic(), name: a.cn, noL: 'Afrad', no: a.n || '', date: dd(a.d), lines: [{ h: `Ghar par, ${dl(a.d)}, ${t12(a.t)}` }, ...Object.entries(apQ(a)).map(([s, n]) => { const p = a.r?.[s] ?? by(db.services, s)?.p ?? 0; return { t: svN(s), s: n > 1 ? `${n} x ${rs(p)}` : '', a: rs(p * n) }; }), { t: 'Ghar aane ke charges', s: a.addr || a.area || '', a: a.hf ? rs(a.hf) : 'Muft' }], total: a.p, paid: adv, due: a.p - adv, paidL: 'Advance mila', foot: a.rule ? ruleTxt(a.rule) : db.shop.note || 'Shukriya' }); };
+
+/* ghar par booking ki screen */
+let hb = null;
+const hbC = () => {
+  const c = CF('home'), S = Object.keys(hb.q).filter(s => hb.q[s] > 0 && by(db.services, s)), r = s => hb.r[s] ?? by(db.services, s).p, work = sum(S, s => r(s) * hb.q[s]), n = num(hb.n) || Math.max(0, ...S.map(s => hb.q[s])), z = H.homeQuote(c, work, n, hb.area), fee = hb.hf === '' ? z.fee : num(hb.hf), crew = hb.crew.length || 1;
+  return { S, r, work, n, z, fee, total: work + fee, min: Math.ceil(sum(S, s => by(db.services, s).min * hb.q[s]) / crew) };
+};
+function hbSum() {
+  const c = CF('home'), k = hbC(); if (!k.S.length) return `<div class="c"><b>Shart</b><br>${esc(homeMin(c) || 'Kam az kam ki koi shart nahi')}${c.free ? `<br><span class="s">Rs ${rs(c.free)} ya zyada ke kaam par ghar aane ke charges muft.</span>` : ''}</div>`;
+  const miss = [c.min > 0 && `Rs ${rs(c.min - k.work)} ka kaam aur`, c.minP > 0 && `${c.minP - k.n} afrad aur`].filter(Boolean).join(', ya ');
+  return `<div class="c ${k.z.ok ? 't' : 'am'}">${k.z.ok ? '<b>Shart poori hai</b>' : `<b>Shart poori nahi</b><br>Chahiye: ${miss}`}<div class="f" style="margin-top:6px"><span>Kaam, ${k.n} afrad</span><b>${rs(k.work)}</b></div><div class="f"><span>Ghar aane ke charges</span><b>${k.fee ? rs(k.fee) : 'Muft'}</b></div><div class="f"><span>Andazan waqt${hb.crew.length > 1 ? ` (${hb.crew.length} staff)` : ''}</span><b>${dur(k.min)}</b></div></div>`;
+}
+const hbTot = () => `<span class="s">Kul</span><br><span class="big pos">Rs ${rs(hbC().S.length ? hbC().total : 0)}</span>`;
+function hbIn(k, v) { hb[k] = v; if (k === 'cid') { const c = by(db.cust, v); if (c?.addr && !hb.addr) hb.addr = c.addr; return draw(); } if (k === 'area') hb.hf = ''; if (k === 'hf' || k === 'n' || k === 'area') { $('#hs').innerHTML = hbSum(); $('#ht').innerHTML = hbTot(); if (k === 'area') draw(); } }
+const hf = (k, l, type = 'text', ph = '') => `<label class="fl">${l}<input data-i="hb:${k}" type="${type === 'num' ? 'text' : type}" ${type === 'num' ? 'inputmode="decimal"' : ''} value="${esc(hb[k])}" placeholder="${esc(ph)}" autocomplete="off"></label>`;
+function hbSave() {
+  const k = hbC(), old = hb.id && by(db.appts, hb.id), ru = CF('rule'); if (!k.S.length) throw 'Kaam chunein'; need(hb.d && hb.t, 'Din aur waqt likhein'); if (!hb.cid) need(hb.cn.trim(), 'Customer ka naam likhein'); need(hb.addr.trim(), 'Ghar ka pata likhein');
+  const nw = { id: hb.id || uid(), d: hb.d, t: hb.t, sid: hb.crew[0] || '', team: hb.crew.slice(1), svc: k.S, q: Object.fromEntries(k.S.map(s => [s, hb.q[s]])), r: Object.fromEntries(k.S.map(s => [s, k.r(s)])), n: k.n, min: k.min, st: old ? old.st : 'open', home: true, area: hb.area, hf: k.fee, addr: hb.addr.trim(), p: k.total }, cl = H.clash(db, nw);
+  if (cl) throw `${H.crew(cl).filter(s => H.crew(nw).includes(s)).map(sn).join(', ')} ke paas ${t12(cl.t)} par ${cl.cn} hai`;
+  const c = hb.cid ? by(db.cust, hb.cid) : findC(hb.cn.trim(), hb.ph.trim()); c.addr = nw.addr; Object.assign(nw, { cid: c.id, cn: c.n, ph: c.ph });
+  if (old) Object.assign(old, nw); else { if (ru.on) nw.rule = { h: ru.h, t: ru.t, f: ru.f }; db.appts.push(nw); }
+  hb = null; calD = nw.d; commit(); closeS(); stack = [['home'], ['appts']]; draw(1); A.appt(nw.id);
+}
 function custMore(c) {
   const y = CF('loy'), h = have(c.id), F = db.fines.filter(f => f.cid === c.id), fb = db.fb.filter(f => f.cid === c.id).reverse();
   return (y.on ? `<div class="c"><div class="f"><b>Stamp card</b><span class="s">${h >= y.n ? 'Poora: ' + esc(rewTxt()) : `${h}/${y.n}`}</span></div>${dots(y.n, h)}${B('Card WhatsApp par bhejein', 'cardS', c.id, 'sm')}</div>` : '')
@@ -64,6 +104,13 @@ function qShow() {
 function startQ(k, L, o) { if (!L.length) throw 'Abhi kisi ko bhejna baqi nahi'; qx = { k, L, o, i: 0, n: 0, ch: 'wa' }; qShow(); }
 
 Object.assign(P, {
+  homeB() {
+    if (!hb) return null; const c = CF('home'), cats = [...new Set(actV().map(s => s.cat))];
+    return head(hb.id ? 'Ghar par booking badlein' : 'Ghar par booking', '', B('Shartein', 'homeS', '', 'sm')) + `<div class="bd"><div class="w2"><div><div class="c stk"><label class="fl">Customer<select data-i="hb:cid">${opts(cOpt('Naya naam likhein'), hb.cid)}</select></label>${hb.cid ? '' : `<div class="g2">${hf('cn', 'Naam')}${hf('ph', 'Mobile', 'tel')}</div>`}<div class="g2">${hf('d', 'Din', 'date')}${hf('t', 'Waqt', 'time')}</div>${c.areas.length ? `<label class="fl">Ilaqa<select data-i="hb:area">${opts([['', `Aam (${rs(c.fee)})`], ...c.areas.map(x => [x.n, `${x.n} (${rs(x.fee)})`])], hb.area)}</select></label>` : ''}${hf('addr', 'Ghar ka pata')}</div>
+    ${actS().length ? sec('Kaun jayega?', `<div class="pl wr">${actS().map(s => `<button type="button" class="${hb.crew.includes(s.id) ? 'on' : ''}" aria-pressed="${hb.crew.includes(s.id)}" data-a="hbW" data-x="${s.id}">${esc(s.n)}</button>`).join('')}</div>`) : ''}
+    ${sec('Kya kaam, kitne afrad ka?', cats.map(k => `<div class="ls" style="margin-bottom:10px">${actV().filter(s => s.cat === k).map(s => { const n = hb.q[s.id] || 0; return `<div class="rw"><span class="g"><b>${esc(s.n)}</b><br><span class="s">${rs(hb.r[s.id] ?? s.p)}</span></span>${n ? `<button type="button" class="b sm" data-a="hbQ" data-x="${s.id}:-1" aria-label="${esc(s.n)} kam karein">-</button><b style="min-width:20px;text-align:center">${n}</b>` : ''}<button type="button" class="b sm" data-a="hbQ" data-x="${s.id}:1" aria-label="${esc(s.n)} barhayein">+</button></div>`; }).join('')}</div>`).join(''))}</div>
+    <div><div id="hs">${hbSum()}</div><div class="c stk"><div class="g2">${hf('n', 'Kul afrad', 'num', String(hbC().n || ''))}${hf('hf', 'Charges (Rs)', 'num', String(hbC().z.fee))}</div>${hb.id ? '' : `<div class="g2">${hf('adv', 'Advance mila', 'num')}<label class="fl">Kaise<select data-i="hb:m">${opts(PAY, hb.m)}</select></label></div>`}</div><button type="button" class="c f" data-a="go" data-x="bridal"><span><b>Dulhan ka kaam hai?</b><br><span class="s">Mehndi, baraat, walima ke liye Bridal booking mein "Ghar par" lagayein</span></span>${ic('crown')}</button></div></div></div><div class="ft" style="align-items:center"><div id="ht" style="flex:1">${hbTot()}</div><button type="button" class="b m" style="flex:none;min-width:136px" data-a="hbS">Save karein</button></div>`;
+  },
   loy() {
     const y = CF('loy'); if (!y.on) return head('Stamp card') + `<div class="bd"><div class="c stk"><h2>Har bill par ek stamp</h2><p>Misaal: 10 stamp poore hon to agli dafa facial muft, ya Rs 500 ki riayat. Stamp bill save hote hi khud lagta hai.</p>${B('Stamp card shuru karein', 'loyS', '', 'm')}</div></div>`;
     const L = db.cust.filter(c => !c.gone).map(c => [c, have(c.id)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
@@ -80,11 +127,11 @@ Object.assign(P, {
   },
   rules() {
     const y = CF('loy'), r = CF('rule'), h = CF('home');
-    return head('Usool aur rate') + `<div class="bd"><div class="ls">${row('Stamp card', y.on ? `${y.n} stamp par ${rewTxt()}` : 'Band hai', y.on ? 'Badlein' : 'Lagayein', 'loyS')}${row('Booking cancel ka jurmana', r.on ? ruleTxt(r) : 'Band hai', r.on ? 'Badlein' : 'Lagayein', 'ruleS')}${row('Ghar par service', h.on ? 'Charges Rs ' + rs(h.fee) : 'Band hai', h.on ? 'Badlein' : 'Lagayein', 'homeS')}</div>${r.on ? `<p class="s">Bridal: ${bRuleTxt({ d: r.bd, f: r.bf })}</p>` : ''}${sec('Jurmane', list(db.fines.slice().reverse().slice(0, 60).map(fineRow), 'Abhi koi jurmana nahi.'), 'Kul ' + rs(sum(db.fines, f => f.amt)))}</div>`;
+    return head('Usool aur rate') + `<div class="bd"><div class="ls">${row('Stamp card', y.on ? `${y.n} stamp par ${rewTxt()}` : 'Band hai', y.on ? 'Badlein' : 'Lagayein', 'loyS')}${row('Booking cancel ka jurmana', r.on ? ruleTxt(r) : 'Band hai', r.on ? 'Badlein' : 'Lagayein', 'ruleS')}${row('Ghar par service', h.on ? `Charges Rs ${rs(h.fee)}${homeMin(h) ? ', ' + homeMin(h) : ''}` : 'Band hai', h.on ? 'Badlein' : 'Lagayein', 'homeS')}</div>${r.on ? `<p class="s">Bridal: ${bRuleTxt({ d: r.bd, f: r.bf })}</p>` : ''}${sec('Jurmane', list(db.fines.slice().reverse().slice(0, 60).map(fineRow), 'Abhi koi jurmana nahi.'), 'Kul ' + rs(sum(db.fines, f => f.amt)))}</div>`;
   }
 });
 
-const cxNote = (id, amt) => { const a = by(db.appts, id); if (!waNo(a.ph)) return; sheet('Booking cancel ho gayi', `<p>${esc(a.cn)} ko bata dein?</p>`, null, '', `<button type="button" class="b m" data-a="cxWa" data-x="${id}:${amt}">WhatsApp par batayein</button>`); };
+const cxNote = (id, amt) => { const a = by(db.appts, id); const cr = apAdv(a) ? H.credit(db, a.cid) : 0; if (!waNo(a.ph) && !cr) return; sheet('Booking cancel ho gayi', `${cr ? `<div class="c am">${esc(a.cn)} ke <b>Rs ${rs(cr)}</b> aap ke paas jama hain.</div>${B('Jama raqam wapas karein', 'refund', a.cid)}` : ''}${waNo(a.ph) ? `<p>${esc(a.cn)} ko bata dein?</p>` : ''}`, null, '', !waNo(a.ph) ? '<button type="button" class="b" data-a="close">Theek hai</button>' : `<button type="button" class="b m" data-a="cxWa" data-x="${id}:${amt}">WhatsApp par batayein</button>`); };
 const setC = (k, o) => { db.cfg[k] = { ...CF(k), ...o }; };
 const vcfE = s => String(s).replace(/([\\,;])/g, '\\$1').replace(/\r?\n/g, ' ');
 /* Android ki purani (2.1) aur nayi vcf dono, Urdu naam samet */
@@ -105,14 +152,30 @@ Object.assign(A, {
   cardS: id => picSheet('Stamp card', cardPic(by(db.cust, id)), 'cardW', id), cardW: id => { const c = by(db.cust, id); sendPic(c.ph, cardPic(c), 'Stamp card ' + c.n); },
   loyS: () => { const y = CF('loy'); sheet('Stamp card', fl('on', 'Stamp card chalu', y.on || !db.cfg.loy, 'check') + `<div class="g2">${fl('n', 'Kitne stamp par inaam', y.n, 'num')}${fl('min', 'Kam az kam bill (Rs)', y.min, 'num')}</div>` + fl('t', 'Inaam', y.t, 'select', [['rs', 'Rupay ki riayat'], ['pc', 'Fi sad (%) riayat'], ['svc', 'Ek service muft']]) + `<div class="g2">${fl('v', 'Riayat (Rs ya %)', y.v, 'num')}${fl('svc', 'Muft service', y.svc, 'select', [['', 'Chunein'], ...actV().map(s => [s.id, s.n])])}</div>`, f => { const n = Math.round(num(f.n)); if (f.on) { if (n < 2 || n > 20) throw 'Stamp 2 se 20 ke darmiyan rakhein'; if (f.t === 'svc') need(f.svc, 'Muft service chunein'); else need(num(f.v), 'Riayat likhein'); if (f.t === 'pc' && num(f.v) > 100) throw 'Riayat 100% se zyada nahi ho sakti'; } setC('loy', { on: f.on, n: n || 10, min: num(f.min), t: f.t, v: num(f.v), svc: f.svc }); }); },
   /* ghar par service */
-  homeL: () => { dr.lines.push(homeLine(CF('home').fee)); draw(); },
-  homeS: () => { const h = CF('home'); sheet('Ghar par service', fl('on', 'Ghar par service dete hain', h.on || !db.cfg.home, 'check') + fl('fee', 'Aam charges (Rs)', h.fee, 'num') + '<p class="s">Door ka pata ho to booking ya bill mein raqam badal sakte hain. In charges par staff ki commission nahi lagti.</p>', f => setC('home', { on: f.on, fee: num(f.fee) })); },
+  homeL: () => { dr.lines.push(homeLine(billQ().fee)); draw(); },
+  homeE: id => { const a = id && by(db.appts, id); hb = a ? { id, cid: a.cid, cn: '', ph: '', d: a.d, t: a.t, area: a.area || '', addr: a.addr || '', q: { ...apQ(a) }, r: { ...(a.r || {}) }, n: a.n || '', hf: String(a.hf), crew: H.crew(a), adv: '', m: 'Cash' } : { id: '', cid: '', cn: '', ph: '', d: calD >= ymd() ? calD : ymd(), t: '12:00', area: '', addr: '', q: {}, r: {}, n: '', hf: '', crew: [], adv: '', m: 'Cash' }; go('homeB'); },
+  hbQ: x => { const [s, d] = x.split(':'); hb.q[s] = Math.max(0, Math.min(50, (hb.q[s] || 0) + +d)); draw(); },
+  hbW: s => { hb.crew = hb.crew.includes(s) ? hb.crew.filter(x => x !== s) : [...hb.crew, s]; draw(); },
+  hbS: () => { const k = hbC(); if (!k.S.length) throw 'Kaam chunein'; if (num(hb.adv) > k.total) throw 'Advance kul raqam se zyada hai'; if (!k.z.ok) return sheet('Shart poori nahi', `<p>Ghar par service ke liye ${esc(homeMin(CF('home')))} hona chahiye. Is booking mein Rs ${rs(k.work)} ka kaam aur ${k.n} afrad hain.</p>`, null, '', '<button type="button" class="b m" data-a="hmOk">Phir bhi booking lein</button>'); A.hmOk(); },
+  hmOk: () => { const adv = hb.id ? 0 : num(hb.adv), m = hb.m; hbSave(); if (adv) { const a = db.appts[db.appts.length - 1]; db.pays.push({ id: uid(), cid: a.cid, d: ymd(), amt: adv, m, apid: a.id }); commit(); draw(); A.appt(a.id); } },
+  apAdv: id => { const a = by(db.appts, id), q = a.p == null ? Infinity : a.p - apAdv(a); if (q <= 0) throw 'Poori raqam mil chuki hai'; sheet('Advance lein', (isFinite(q) ? `<p>Baqi Rs ${rs(q)}</p>` : '') + fl('amt', 'Kitni raqam mili?', '', 'num') + fl('m', 'Kaise', 'Cash', 'select', PAY), f => { const v = need(num(f.amt), 'Raqam likhein'); if (v > q) throw 'Yeh baqi raqam se zyada hai'; db.pays.push({ id: uid(), cid: a.cid, d: ymd(), amt: v, m: f.m, apid: id }); A.appt(id); }); },
+  apPicS: id => picSheet('Booking receipt', apPic(by(db.appts, id)), 'apPicW', id), apPicW: id => { const a = by(db.appts, id); sendPic(a.ph, apPic(a), 'Booking ' + a.cn); },
+  refund: id => { const u = H.credit(db, id); if (!u) throw 'Koi raqam jama nahi'; sheet('Jama raqam wapas', `<p>${esc(by(db.cust, id).n)} ke Rs ${rs(u)} jama hain.</p>` + fl('amt', 'Kitni wapas ki?', u, 'num') + fl('m', 'Kaise', 'Cash', 'select', PAY), f => { const v = need(num(f.amt), 'Raqam likhein'); if (v > u) throw 'Itni raqam jama nahi'; db.pays.push({ id: uid(), cid: id, d: ymd(), amt: -v, m: f.m }); }, 'Wapas ki'); },
+  homeS: () => {
+    const h = CF('home'), nw = db.cfg.home?.min === undefined, ar = i => h.areas[i] || { n: '', fee: 0 };
+    sheet('Ghar par service', fl('on', 'Ghar par service dete hain', h.on || !db.cfg.home, 'check') + fl('fee', 'Ghar aane ke aam charges (Rs)', h.fee, 'num')
+      + `<h2>Kam az kam kitna kaam ho?</h2><div class="g2">${fl('min', 'Kaam (Rs)', nw ? 5000 : h.min, 'num')}${fl('minP', 'Ya itne afrad', nw ? 3 : h.minP, 'num')}</div><p class="s">Dono mein se ek poora ho to ghar jayenge. Khali chhorein to woh shart nahi.</p>`
+      + `<h2>Dulhan ke liye</h2>${fl('bfee', 'Ghar aane ke charges, fi function', h.bfee || (nw ? h.fee : 0), 'num')}<p class="s">Dulhan ke kaam par kam az kam wali shart nahi lagti.</p>`
+      + `<h2>Bara kaam ho to charges muft</h2>${fl('free', 'Itne ke kaam par (Rs)', h.free, 'num')}`
+      + `<h2>Door ke ilaqay</h2>${[0, 1, 2, 3, 4].map(i => `<div class="g2">${fl('an' + i, i ? '' : 'Ilaqa', ar(i).n)}${fl('af' + i, i ? '' : 'Charges', ar(i).fee, 'num')}</div>`).join('')}<p class="s">In charges par staff ki commission nahi lagti.</p>`,
+      f => { const areas = [0, 1, 2, 3, 4].filter(i => f['an' + i]).map(i => ({ n: f['an' + i], fee: num(f['af' + i]) })); if (new Set(areas.map(a => a.n)).size < areas.length) throw 'Ek ilaqa do dafa likha hai'; setC('home', { on: f.on, fee: num(f.fee), min: num(f.min), minP: Math.round(num(f.minP)), bfee: num(f.bfee), free: num(f.free), areas }); });
+  },
   /* cancel aur jurmana */
   ruleS: () => { const r = CF('rule'); sheet('Cancel ka jurmana', fl('on', 'Jurmana chalu', r.on || !db.cfg.rule, 'check') + '<h2>Aam booking</h2>' + fl('h', 'Kitne ghante pehle tak muft cancel', r.h, 'num') + `<div class="g2">${fl('t', 'Jurmana', r.t, 'select', [['rs', 'Rupay'], ['pc', 'Booking ka %']])}${fl('f', 'Kitna', r.f, 'num')}</div><h2>Bridal booking</h2><div class="g2">${fl('bd', 'Kitne din pehle tak muft', r.bd, 'num')}${fl('bf', 'Jurmana (kul ka %)', r.bf, 'num')}</div><p class="s">Yeh usool booking ke message mein khud likha jata hai. Sirf nayi bookings par lagega, purani par nahi.</p>`, f => { if (f.on && f.t === 'pc' && num(f.f) > 100 || num(f.bf) > 100) throw '100% se zyada jurmana nahi ho sakta'; setC('rule', { on: f.on, h: num(f.h), t: f.t, f: num(f.f), bd: Math.round(num(f.bd)), bf: num(f.bf) }); }); },
   apX: id => {
     const a = by(db.appts, id), z = H.apptFine(a);
     if (!z.amt) return ask('Booking cancel karein?', a.rule ? (z.late ? 'Muft cancel ka waqt guzar chuka hai, magar jurmana 0 hai.' : 'Muft cancel ka waqt baqi hai, jurmana nahi lagega.') : 'Is booking par jurmane ka usool nahi tha.', 'Haan, cancel karein', () => { a.st = 'cancel'; cxNote(id, 0); });
-    sheet('Booking cancel', `<div class="c am"><b>Waqt guzar chuka hai</b><br>${z.left > 0 ? `Booking mein ${z.left < 1 ? '1 ghante se kam' : Math.floor(z.left) + ' ghante'} baqi hain` : 'Booking ka waqt nikal gaya'}, muft cancel ${a.rule.h} ghante pehle tak thi.</div>${hid() ? `<p>Jurmana <b>Rs ${rs(z.amt)}</b></p>` : fl('amt', 'Jurmana', z.amt, 'num')}${fl('m', 'Kaise mila?', 'Udhaar', 'select', [['Udhaar', 'Abhi nahi, khate mein likhein'], ...PAY])}`, f => { const amt = hid() ? z.amt : need(num(f.amt), 'Jurmana likhein, ya maaf karein'); a.st = 'cancel'; db.fines.push({ id: uid(), cid: a.cid, cn: a.cn, apid: id, d: ymd(), amt, m: f.m }); cxNote(id, amt); }, 'Jurmana laga kar cancel', `<button type="button" class="b" data-a="apFree" data-x="${id}">Maaf karein</button>`);
+    sheet('Booking cancel', `<div class="c am"><b>Waqt guzar chuka hai</b><br>${z.left > 0 ? `Booking mein ${z.left < 1 ? '1 ghante se kam' : Math.floor(z.left) + ' ghante'} baqi hain` : 'Booking ka waqt nikal gaya'}, muft cancel ${a.rule.h} ghante pehle tak thi.</div>${hid() ? `<p>Jurmana <b>Rs ${rs(z.amt)}</b></p>` : fl('amt', 'Jurmana', z.amt, 'num')}${fl('m', 'Kaise mila?', 'Udhaar', 'select', [['Udhaar', H.credit(db, a.cid) ? 'Advance se katein' : 'Abhi nahi, khate mein likhein'], ...PAY])}`, f => { const amt = hid() ? z.amt : need(num(f.amt), 'Jurmana likhein, ya maaf karein'); a.st = 'cancel'; db.fines.push({ id: uid(), cid: a.cid, cn: a.cn, apid: id, d: ymd(), amt, m: f.m }); cxNote(id, amt); }, 'Jurmana laga kar cancel', `<button type="button" class="b" data-a="apFree" data-x="${id}">Maaf karein</button>`);
   },
   apFree: id => { by(db.appts, id).st = 'cancel'; commit(); closeS(); draw(); toast('Booking cancel, jurmana maaf'); cxNote(id, 0); },
   cxWa: x => { const [id, amt] = x.split(':'), a = by(db.appts, id); closeS(); wa(a.ph, `Assalam o Alaikum ${a.cn},\n${db.shop.name} mein ${dl(a.d)}, ${t12(a.t)} ki aap ki booking cancel ho gayi hai.${+amt ? `\nMuqarrar waqt ke baad cancel hone par jurmana: Rs ${rs(+amt)}.` : ''}\nDobara booking ke liye isi number par message karein.`); },

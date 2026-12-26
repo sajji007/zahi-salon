@@ -15,3 +15,4 @@ Signing key is repo mein kabhi na daalein. GitHub par bina sign ki APK banti hai
 - App id `pk.zahi.salon` aur signing key (alias `zahi-salon`, SHA-256 85aa72e3...ce2a4bdb) kabhi na badlein. Key user ke paas hai.
 - Har release par `versionCode` barhayein.
 - `app/more.js`: stamp card, messages, offers, feedback, contacts, ghar par service, cancel jurmana. Jurmane aur stamp ka usool booking/bill ke sath likha jata hai, baad mein badalne se purana nahi badalta.
+- Booking ka advance `pays` mein `apid` ke sath likha jata hai aur usi booking ke bill mein `cr` ban kar lagta hai.

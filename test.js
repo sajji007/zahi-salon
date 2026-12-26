@@ -48,3 +48,20 @@ const bx={evs:[{d:'2027-01-12',p:35000},{d:'2027-01-10',p:15000}],rule:{d:7,f:20
 const q=H.range(db,t,t),u=H.udhaar(db,'c');db.galla={d:t,at:0,open:0};const hd=H.hand(db);db.fines.push({id:Date.now().toString(36)+'a',cid:'c',cn:'A',d:t,amt:500,m:'Udhaar'},{id:Date.now().toString(36)+'b',cid:'c',cn:'A',d:t,amt:300,m:'Cash'});
 const w=H.range(db,t,t);a.equal(w.sale-q.sale,800);a.equal(w.due-q.due,500);a.equal(w.left-q.left,300);a.equal(H.udhaar(db,'c')-u,500);a.equal(H.hand(db)-hd,300);a.equal(Object.values(w.m).reduce((i,j)=>i+j,0)+w.due,w.sale);
 console.log('1.3 ke test theek')}
+// 1.4: ghar par service ki shart, advance
+{const c={fee:500,min:5000,minP:3,free:20000,areas:[{n:'Bahar',fee:1500}]},Q=(w,n,r)=>H.homeQuote(c,w,n,r);
+a.deepEqual([Q(4999,2).ok,Q(5000,1).ok,Q(1000,3).ok,Q(20000,1).fee,Q(6000,1,'Bahar').fee,Q(100,1).fee],[false,true,true,0,1500,500]);a.equal(H.homeQuote({fee:300},1,1).ok,true);a.equal(H.homeQuote({fee:300,minP:4},99999,3).ok,false);
+const db=blank(),t=ymd(),id=()=>Date.now().toString(36)+Math.random();db.staff=[{id:'s',n:'S',pct:10,sal:0,from:t}];db.cust=[{id:'c',n:'A',ph:'',open:0}];db.services=[{id:'f',n:'F',p:6000,min:60,use:[]}];db.galla={d:t,at:0,open:0};
+db.pays.push({id:id(),cid:'c',d:t,amt:5000,m:'Cash',apid:'x'});a.equal(H.credit(db,'c'),5000);
+const L=[{k:'svc',ref:'f',n:'F',q:4,p:6000,sid:'s'},{k:'home',ref:'home',n:'H',q:1,p:500,sid:''}],b=H.saveBill(db,{cid:'c',disc:'',paid:'',m:'Cash',lines:L});
+a.deepEqual([b.total,b.paid,b.due,b.cr,H.bdue(b),b.m],[24500,19500,5000,5000,0,'Cash']);a.equal(H.udhaar(db,'c'),0);a.equal(H.hand(db),24500);a.equal(H.staffMonth(db,'s',t.slice(0,7)).comm,2400);
+let r=H.range(db,t,t);a.equal(r.sale,24500);a.equal(r.due,0);a.equal(r.left,24500);a.equal(Object.values(r.m).reduce((x,y)=>x+y)+r.due,r.sale);
+const e=H.editBill(db,b.id,{cid:'c',disc:'',paid:'19500',m:'Cash',lines:L});a.equal(e.bills[0].cr,5000);a.equal(H.udhaar(e,'c'),0);
+H.voidBill(db,b.id);a.equal(H.credit(db,'c'),5000);const k=H.saveBill(db,{cid:'c',disc:'',paid:'',m:'Cash',lines:[{...L[0],q:1,p:3000}]});a.deepEqual([k.paid,k.cr,k.m],[0,3000,'Advance']);a.equal(H.credit(db,'c'),2000);
+db.pays.push({id:id(),cid:'c',d:t,amt:-2000,m:'Cash'});a.equal(H.credit(db,'c'),0);r=H.range(db,t,t);a.equal(r.left,3000);a.equal(H.hand(db),3000);
+db.appts=[{id:'1',sid:'s',team:['q'],d:t,t:'12:00',min:60,st:'open'}];a(H.clash(db,{id:'2',sid:'z',team:['q'],d:t,t:'12:30',min:30}));a(!H.clash(db,{id:'2',sid:'z',d:t,t:'12:30',min:30}));
+a.equal(H.brTotal({evs:[{p:100},{p:200,h:50}]}),350);
+console.log('1.4 ke test theek')}
+{const db=blank(),t=ymd();db.cust=[{id:'c',n:'A',ph:'',open:2600}];db.services=[{id:'f',n:'F',p:6000,min:60,use:[]}];db.appts=[{id:'x',cid:'c',st:'open'}];db.pays=[{id:'p',cid:'c',d:t,amt:5000,m:'Cash',apid:'x'}];
+const D=o=>({cid:'c',disc:'',paid:'',m:'Cash',lines:[{k:'svc',ref:'f',n:'F',q:1,p:6000,sid:''}],...o}),b=H.saveBill(db,D({apid:'x'}));a.deepEqual([b.paid,b.cr],[1000,5000]);a.equal(H.udhaar(db,'c'),2600);
+const e=H.editBill(db,b.id,D({apid:'x',paid:'1000'}));a.equal(e.bills[0].cr,5000);a.equal(H.udhaar(e,'c'),2600);const n=H.saveBill(db,D({apid:'x'}));a.equal(n.cr,undefined);a.equal(n.paid,6000);console.log('advance ke test theek')}

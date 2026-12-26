@@ -1,6 +1,6 @@
 'use strict';
 /* Zahi Salon - data aur hisaab. Yahan screen ka koi kaam nahi. */
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const p2 = n => String(n).padStart(2, '0');
 const ymd = (d = new Date()) => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
@@ -56,10 +56,10 @@ const H = {
     const i = x => x.d >= a && x.d <= z, B = H.live(db).filter(i), P = db.pays.filter(i), m = {};
     const br = db.bridal.flatMap(x => x.adv).filter(i);
     const add = (k, n) => { if (n) m[k] = (m[k] || 0) + n; };
-    B.forEach(b => add(b.m, b.paid)); br.forEach(x => add(x.m, x.amt)); const FN = db.fines.filter(i), fd = sum(FN, f => f.m === 'Udhaar' ? f.amt : 0); FN.forEach(f => f.m !== 'Udhaar' && add(f.m, f.amt));
-    const r = { bills: B, n: B.length, bill: sum(B, b => b.total), bridal: sum(br, x => x.amt), m, fine: sum(FN, f => f.amt), due: sum(B, b => b.due) + fd, was: sum(P, p => p.amt),
+    B.forEach(b => { add(b.m, b.paid); add('Advance se', b.cr); }); br.forEach(x => add(x.m, x.amt)); const FN = db.fines.filter(i), fd = sum(FN, f => f.m === 'Udhaar' ? f.amt : 0); FN.forEach(f => f.m !== 'Udhaar' && add(f.m, f.amt));
+    const r = { bills: B, n: B.length, bill: sum(B, b => b.total), bridal: sum(br, x => x.amt), m, fine: sum(FN, f => f.amt), due: sum(B, H.bdue) + fd, cr: sum(B, b => b.cr), was: sum(P, p => p.amt),
       exp: sum(db.exp.filter(i), x => x.amt), stk: sum(db.stk.filter(i), x => x.amt), staff: sum(db.led.filter(x => i(x) && (x.k === 'adv' || x.k === 'pay')), x => x.amt) };
-    r.sale = r.bill + r.bridal + r.fine; r.got = r.sale - r.due + r.was; r.left = r.got - r.exp - r.stk - r.staff; return r;
+    r.sale = r.bill + r.bridal + r.fine; r.got = r.sale - r.due - r.cr + r.was; r.left = r.got - r.exp - r.stk - r.staff; return r;
   },
   /* asal munafa: lage hue maal ki khareed, commission aur din ke hisaab se salary nikaal kar */
   profit(db, a, z) {
@@ -74,7 +74,7 @@ const H = {
   flow(db) {
     const l = [], add = (id, d, a, t) => { if (a) l.push({ id, d, a, t }); };
     H.live(db).forEach(b => b.m === 'Cash' && add(b.id, b.d, b.paid, `Bill #${b.no}, ${b.cn}`));
-    db.pays.forEach(p => p.m === 'Cash' && add(p.id, p.d, p.amt, 'Udhaar mila, ' + (by(db.cust, p.cid)?.n || '')));
+    db.pays.forEach(p => p.m === 'Cash' && add(p.id, p.d, p.amt, (p.amt < 0 ? 'Jama wapas kiye, ' : p.apid ? 'Booking advance, ' : 'Udhaar mila, ') + (by(db.cust, p.cid)?.n || '')));
     db.bridal.forEach(x => x.adv.forEach(p => p.m === 'Cash' && add(p.id, p.d, p.amt, (p.amt < 0 ? 'Booking wapas, ' : 'Booking, ') + x.cn)));
     db.fines.forEach(f => f.m === 'Cash' && add(f.id, f.d, f.amt, 'Jurmana, ' + f.cn));
     db.exp.forEach(e => add(e.id, e.d, -e.amt, 'Kharcha, ' + e.n));
@@ -103,7 +103,17 @@ const H = {
     b.lines.forEach(l => { const w = o.lines.find(x => x.sid === l.sid && l.sid); if (w) l.pct = w.pct; }); b.ed = ymd(); if (!o.st) delete b.st; if (o.fq) b.fq = o.fq;
     n.bills.sort((x, y) => x.no - y.no); return n;
   },
-  brTotal: x => sum(x.evs, e => e.p), brPaid: x => sum(x.adv, a => a.amt),
+  /* ghar par service: kam az kam kaam YA kam az kam afrad, dono mein se ek poora ho */
+  homeQuote(c, work, n, area) {
+    const ar = (c.areas || []).find(x => x.n === area), fee = ar ? ar.fee : num(c.fee), free = c.free > 0 && work >= c.free;
+    const ok = !(c.min > 0 || c.minP > 0) || (c.min > 0 && work >= c.min) || (c.minP > 0 && n >= c.minP);
+    return { fee: free ? 0 : fee, free, ok };
+  },
+  /* customer ki jama raqam. Booking ka advance usi booking ke bill mein poora lagta hai, purana udhaar alag rehta hai */
+  credit: (db, cid, apid) => cid ? Math.max(0, -H.udhaar(db, cid), apid ? sum(db.pays, p => p.apid === apid && p.cid === cid ? p.amt : 0) - sum(H.live(db), b => b.apid === apid ? b.cr || 0 : 0) : 0) : 0,
+  bdue: b => b.due - (b.cr || 0),
+  crew: a => [...new Set([a.sid, ...(a.team || [])].filter(Boolean))],
+  brTotal: x => sum(x.evs, e => e.p + (e.h || 0)), brPaid: x => sum(x.adv, a => a.amt),
   low: db => db.items.filter(i => i.q <= i.min),
 
   /* bill pakka: stock, package aur udhaar ek sath */
@@ -123,7 +133,7 @@ const H = {
   bridalFine(x, day = ymd()) {
     if (!x.rule) return { late: false, amt: 0 };
     const f = x.evs.map(e => e.d).sort()[0], late = dayAdd(day, x.rule.d) > f;
-    return { late, amt: late ? Math.round(sum(x.evs, e => e.p) * x.rule.f / 100) : 0 };
+    return { late, amt: late ? Math.round(H.brTotal(x) * x.rule.f / 100) : 0 };
   },
   saveBill(db, d) {
     const W = d.when || {}, day = W.d || ymd();
@@ -131,8 +141,8 @@ const H = {
     if (d.rew && (!d.cid || !db.cfg.loy?.on || H.stamps(db, d.cid) < db.cfg.loy.n)) throw 'Stamp card abhi poora nahi';
     const sub = H.sub(d), rd = d.rew ? H.rewAmt(db, d.lines) : 0, disc = Math.min(num(d.disc) + rd, sub), total = sub - disc;
     if (d.rew && !rd) throw 'Inaam wali service bill mein lagayein';
-    const paid = d.paid === '' || d.paid == null ? (d.m === 'Udhaar' ? 0 : total) : Math.min(num(d.paid), total);
-    const due = total - paid;
+    const paid = d.paid === '' || d.paid == null ? (d.m === 'Udhaar' ? 0 : total - Math.min(total, H.credit(db, d.cid, d.apid))) : Math.min(num(d.paid), total);
+    const due = total - paid, cr = Math.min(due, H.credit(db, d.cid, d.apid));
     let cid = d.cid;
     const needC = due > 0 || d.lines.some(l => l.k === 'pack' || l.k === 'sit');
     if (!cid && needC) throw due > 0 ? 'Udhaar ke liye customer chunein' : 'Package ke liye customer chunein';
@@ -145,7 +155,7 @@ const H = {
     for (const k in want) { const it = by(db.items, k); if (!it || it.q < want[k]) throw (it ? it.n : 'Cheez') + ' stock mein itni nahi'; }
     const used = [];
     for (const src of [want, use]) for (const k in src) { const it = by(db.items, k); if (!it) continue; const q = Math.min(src[k], Math.max(0, it.q)); it.q = +(it.q - q).toFixed(3); used.push({ iid: k, q, c: it.cost }); }
-    const b = { id: W.id || uid(), no: W.no || ++db.seq, d: day, t: W.t || hm(), cid: cid || '', cn: cid ? by(db.cust, cid).n : (d.cn || 'Walk-in'), disc, total, paid, due, m: paid > 0 ? (d.m === 'Udhaar' ? 'Cash' : d.m) : 'Udhaar', used,
+    const b = { id: W.id || uid(), no: W.no || ++db.seq, d: day, t: W.t || hm(), cid: cid || '', cn: cid ? by(db.cust, cid).n : (d.cn || 'Walk-in'), disc, total, paid, due, m: paid > 0 ? (d.m === 'Udhaar' || d.m === 'Advance' ? 'Cash' : d.m) : due && cr === due ? 'Advance' : 'Udhaar', used, ...(cr ? { cr } : {}), ...(d.apid ? { apid: d.apid } : {}),
       lines: d.lines.map(l => ({ k: l.k, ref: l.ref, svc: l.svc, n: l.n, q: l.q, p: num(l.p), base: l.base || 0, sid: l.sid || '', pct: l.sid ? (by(db.staff, l.sid)?.pct || 0) : 0 })) };
     for (const l of b.lines) {
       if (l.k === 'sit') by(db.cpacks, l.ref).used += l.q;
@@ -166,6 +176,6 @@ const H = {
     for (const u of b.used) { const it = by(db.items, u.iid); if (it) it.q = +(it.q + u.q).toFixed(3); }
     b.void = true;
   },
-  clash: (db, a) => a.sid && db.appts.find(x => x.id !== a.id && x.st !== 'cancel' && x.sid === a.sid && x.d === a.d && mins(x.t) < mins(a.t) + a.min && mins(a.t) < mins(x.t) + x.min)
+  clash: (db, a) => H.crew(a).length && db.appts.find(x => x.id !== a.id && x.st !== 'cancel' && H.crew(x).some(s => H.crew(a).includes(s)) && x.d === a.d && mins(x.t) < mins(a.t) + a.min && mins(a.t) < mins(x.t) + x.min)
 };
 if (typeof module !== 'undefined') module.exports = { H, blank, uid, ymd, dayAdd, num, rs, STARTER };
